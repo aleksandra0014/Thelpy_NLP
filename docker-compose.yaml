@@ -30,7 +30,7 @@ services:
     restart: unless-stopped
     depends_on:
       - qdrant
-    # GPU (NVIDIA Container Toolkit) — używa go model tematów (sentence-transformers);
+    # GPU (NVIDIA Container Toolkit) — opcjonalny, model tematów nie jest już ładowany;
     # embeddingi i LLM liczy Ollama, poza tym kontenerem
     deploy:
       resources:

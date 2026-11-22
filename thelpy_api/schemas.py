@@ -33,7 +33,7 @@ class IngestRequest(BaseModel):
     strategies: list[str] = Field(default_factory=lambda: list(config.STRATEGIES), description=STRATEGY_HELP)
     dry_run: bool = Field(False, description="tylko statystyki chunków, bez zapisu")
     show: int = Field(0, ge=0, description="przy dry_run: zwróć N pierwszych chunków każdej strategii")
-    topics: bool = Field(False, description="dodaj tematy do chunków (anotacja do data/with_topics/)")
+    topics: bool = Field(False, description="dodaj tematy do chunków (tematy muszą być w turach pliku sesji; Thelpy ich nie liczy, tylko agreguje)")
 
     @model_validator(mode="after")
     def _need_input(self):

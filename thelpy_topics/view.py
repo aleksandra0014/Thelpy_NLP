@@ -41,11 +41,9 @@ def file_chunks(path, n_turns, overlap_turns):
     """Return the payloads of the chunks of a session file, cut like thelpy_rag (no Qdrant needed)."""
     from thelpy_rag.pipeline import resolve_strategy
     from thelpy_topics import integration
-    from thelpy_topics.annotate import annotate_files
 
-    annotated = annotate_files([path])[0]
     strategy = resolve_strategy("turns", n_turns=n_turns, overlap_turns=overlap_turns)
-    session = integration.load_session_with_topics(annotated)
+    session = integration.load_session_with_topics(path)
     chunks = integration.chunk_session_with_topics(session, strategy)
     return [{**chunk.payload(), "session_id": session.session_id} for chunk in chunks]
 

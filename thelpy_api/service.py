@@ -1,6 +1,6 @@
 """Logika endpointów: te same kroki co w scripts/, ale zwracane jako dane zamiast wypisywane.
 
-Tematy (thelpy_topics) są obsługiwane per zapytanie — bez integration.enable_topics(), które podmienia
+Tematy (thelpy_topics) przychodzą w pliku sesji, tu są tylko agregowane do chunków. Są obsługiwane per zapytanie — bez integration.enable_topics(), które podmienia
 funkcje thelpy_rag globalnie i w serwerze wielowątkowym mieszałoby zapytania z tematami i bez nich.
 Zamiast tego: filtr z tematem przez integration.with_topic, tematy w prompcie przez formatter
 w llm.generate, a ingest z tematami jak w scripts/ingest.py.
@@ -11,7 +11,6 @@ import json
 import logging
 import re
 import statistics
-import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,7 +27,6 @@ from thelpy_rag.sparse import BM25Encoder
 from thelpy_rag.store import create_collection, delete_session, get_client, upsert_chunks
 from thelpy_rag.summarize import fetch_chunks, summarize
 from thelpy_topics import integration, taxonomy
-from thelpy_topics import annotate as topic_annotate
 
 from . import schemas
 
@@ -50,19 +48,6 @@ class Resources:
     def create(cls) -> "Resources":
         client, embedder, bm25 = get_client(), OllamaEmbedder(), BM25Encoder()
         return cls(client, embedder, bm25, Retriever(client, embedder, bm25))
-
-
-_topic_model = None
-_topic_lock = threading.Lock()
-
-
-def topic_model():
-    """Model tematów ładowany raz na cały proces (wolny start, potem z pamięci)."""
-    global _topic_model
-    with _topic_lock:
-        if _topic_model is None:
-            _topic_model = topic_annotate.TopicModel()
-        return _topic_model
 
 
 # --- pomocnicze ----------------------------------------------------------------
@@ -123,14 +108,17 @@ def save_session(data: dict) -> Path:
     return out
 
 
-def annotate(files: list[Path]) -> list[Path]:
-    """Jak thelpy_topics.annotate.annotate_files, ale z modelem trzymanym w pamięci serwera."""
+def require_topics(files: list[Path]) -> list[Path]:
+    """Tematy są już w pliku sesji (policzone poza Thelpy); tu tylko sprawdzamy, że każda tura je ma."""
     out = []
     for path in files:
-        if not topic_annotate.is_session(path):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not (isinstance(data, dict) and "turns" in data and "session_id" in data):
             continue
-        model = None if topic_annotate.is_fresh(path) else topic_model()
-        out.append(topic_annotate.annotate_file(path, model))
+        if not any("topics" in turn for turn in data["turns"]):
+            raise ValueError(f"Sesja {data['session_id']} nie ma pola 'topics' w turach — "
+                             "tematy liczy audio_thelpy; wyślij plik z tematami albo ingest bez topics")
+        out.append(path)
     return out
 
 
@@ -241,7 +229,7 @@ def ingest(req: schemas.IngestRequest, res: Resources) -> dict:
 
     load, chunk = load_session, chunk_session
     if req.topics:
-        files = annotate(files)
+        files = require_topics(files)
         integration.add_payload_indexes()
         load, chunk = integration.load_session_with_topics, integration.chunk_session_with_topics
 

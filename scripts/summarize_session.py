@@ -52,7 +52,6 @@ def main():
     formatter = None
     if topics:
         from thelpy_topics import integration
-        from thelpy_topics.annotate import annotate_files
 
         integration.enable_topics()
         formatter = integration.format_context_with_topics
@@ -63,7 +62,7 @@ def main():
     client = get_client()
 
     if not args.skip_ingest:
-        files = [str(path) for path in annotate_files([args.file])] if topics else [args.file]
+        files = [args.file]
         ingest(files, strategy, client=client, embedder=OllamaEmbedder())
         if topics:
             integration.ensure_indexes(client, collection)

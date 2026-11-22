@@ -20,7 +20,6 @@ from thelpy_rag import config
 from thelpy_rag.embeddings import OllamaEmbedder
 from thelpy_rag.sparse import BM25Encoder
 from thelpy_rag.store import get_client
-from thelpy_topics.annotate import annotate_files
 from thelpy_topics.integration import enable_topics, ensure_indexes, topic_note
 
 
@@ -50,7 +49,6 @@ def parse_args():
     group = parser.add_argument_group("topics")
     group.add_argument("--topic", help="search only chunks with this topic or subtopic, e.g. substances, alcohol")
     group.add_argument("--no-topic-prompt", action="store_true", help="do not show topics to the LLM")
-    group.add_argument("--force-topics", action="store_true", help="compute the topics of the sessions again")
     return parser.parse_args()
 
 
@@ -90,7 +88,7 @@ def main():
     strategy = resolve_strategy(args.chunking, args.size, args.overlap, args.n_turns, args.overlap_turns)
     client, embedder, bm25 = get_client(), OllamaEmbedder(), BM25Encoder()
     if args.file and not args.skip_ingest:
-        files = [str(path) for path in annotate_files(args.file, args.force_topics)]
+        files = list(args.file)
         ingest(files, strategy, args.recreate, client, embedder, bm25)
         ensure_indexes(client, config.collection_name(strategy))
     for question in questions:

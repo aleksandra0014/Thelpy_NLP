@@ -27,7 +27,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--show", type=int, default=0, help="przy --dry-run: wypisz N pierwszych chunków")
     ap.add_argument("--topics", action="store_true",
-                    help="dodaj tematy do chunków (sesje są najpierw anotowane do data/with_topics/)")
+                    help="dodaj tematy do chunków (tematy muszą być w turach pliku sesji; Thelpy ich nie liczy)")
     args = ap.parse_args()
 
     files = iter_session_files(args.paths)
@@ -36,9 +36,7 @@ def main():
     load, chunk = load_session, chunk_session
     if args.topics:
         from thelpy_topics import integration
-        from thelpy_topics.annotate import annotate_files
 
-        files = annotate_files(files)
         integration.add_payload_indexes()
         load, chunk = integration.load_session_with_topics, integration.chunk_session_with_topics
     if not get_tokenizer().exact:

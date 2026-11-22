@@ -1,7 +1,7 @@
 """Topics in thelpy_rag without changing its files.
 
 enable_topics() swaps a few functions of thelpy_rag for versions that also handle topics:
-- loading a session also reads the "topics" of every turn (from a file made by thelpy_topics.annotate),
+- loading a session also reads the "topics" of every turn (given in the session file, computed outside of Thelpy),
 - every chunk gets the topics of its turns in its payload (topic_main, topic_all, subtopic_all, shares ...),
 - optionally: the LLM sees the topics of every fragment, and the search is limited to one topic or subtopic.
 Call it before thelpy_rag.pipeline.ingest / query / run.
@@ -14,7 +14,11 @@ from qdrant_client import models
 from thelpy_rag import llm, pipeline, store
 from thelpy_topics import topic_config as config
 from thelpy_topics.aggregate import aggregate_topics
-from thelpy_topics.annotate import turn_id
+
+def turn_id(turn, index):
+    """Return the turn id the same way as thelpy_rag/loader.py does."""
+    return turn.get("turn_id") or f"T{index + 1:03d}"
+
 
 original = {
     "load_session": pipeline.load_session,
@@ -26,7 +30,7 @@ state = {"topic": None, "turns": {}}
 
 
 def read_turn_topics(path):
-    """Return the session id and {turn_id: topics} of a session file made by thelpy_topics.annotate."""
+    """Return the session id and {turn_id: topics} of a session file that already has them."""
     session = json.loads(Path(path).read_text(encoding="utf-8"))
     topics = {}
     for index, turn in enumerate(session["turns"]):
