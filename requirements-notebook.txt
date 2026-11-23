@@ -1,0 +1,5 @@
+# Zależności tylko do notebooków w docs/ (nie trafiają do obrazu Dockera)
+#   uv pip install --python .venv/bin/python -r requirements-notebook.txt
+jupyter
+matplotlib
+sentence-transformers   # cross-enkoder do re-rankingu (sekcja 9)
