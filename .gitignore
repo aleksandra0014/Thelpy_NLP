@@ -6,4 +6,15 @@ qdrant_storage/
 qdrant_snapshots/
 *.pyc
 data/data/uploads/
-data/
+# dane w DVC (scripts/data_sync.py): w gicie tylko pliki .dvc
+data/*
+!data/*.dvc
+!data/.gitignore
+!data/uploads/
+data/uploads/*
+!data/uploads/*.dvc
+!data/uploads/.gitignore
+!data/ingested/
+data/ingested/*
+!data/ingested/*.dvc
+!data/ingested/.gitignore

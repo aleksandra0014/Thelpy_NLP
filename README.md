@@ -1,5 +1,18 @@
 # Thelpy_NLP
 
+## Dane w DVC (Google Drive)
+
+Sesje (`data/uploads/`), zapis wgrań (`data/ingested/`), `data/keywords.yaml` i pliki `data/*.json` są w DVC.
+Qdranta odtwarza się z nich, więc jego samego nie trzeba kopiować.
+
+Raz: `pip install "dvc[gdrive]"` i dane klienta Google od zespołu
+(`dvc remote modify --local myremote gdrive_client_id ...` oraz `gdrive_client_secret ...`).
+
+```bash
+git pull && make pull     # po starcie kontenerów: pobiera dane i wgrywa brakujące sesje do Qdranta
+make push && git push     # po nowych sesjach: wysyła dane na Drive i commituje pliki .dvc
+```
+
 ## Serwer API (FastAPI)
 
 Opis wszystkich endpointów: [thelpy_api/README.md](thelpy_api/README.md).

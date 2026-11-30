@@ -11,7 +11,7 @@ PORT    ?= 8000
 PY      ?= .venv/bin/python
 
 .DEFAULT_GOAL := help
-.PHONY: help up down build rebuild restart logs logs-qdrant logs-all ps health shell dev
+.PHONY: help up down build rebuild restart logs logs-qdrant logs-all ps health shell dev pull push
 
 help:  ## lista komend
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -53,3 +53,9 @@ shell:  ## powłoka w kontenerze backendu
 
 dev:  ## serwer lokalnie z .venv, z auto-przeładowaniem po zmianie kodu (zatrzymaj wcześniej kontener backendu: port 8000)
 	THELPY_API_RELOAD=1 THELPY_API_PORT=$(PORT) $(PY) -m thelpy_api
+
+pull:  ## dvc pull + wgranie do Qdranta brakujących sesji (backend musi działać)
+	$(PY) -m scripts.data_sync pull
+
+push:  ## dvc add + dvc push danych, commit plików .dvc (potem git push)
+	$(PY) -m scripts.data_sync push

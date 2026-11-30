@@ -1,0 +1,4 @@
+[core]
+    remote = myremote
+['remote "myremote"']
+    url = gdrive://1OJrM9xdr4WbDiY5iVkML6u9BVyqAOX58/thelpy_nlp
