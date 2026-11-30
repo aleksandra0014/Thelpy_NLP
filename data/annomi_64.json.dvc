@@ -1,0 +1,5 @@
+outs:
+- md5: 2afa72e3a37e0ed790530783aa34dc9a
+  size: 160807
+  hash: md5
+  path: annomi_64.json

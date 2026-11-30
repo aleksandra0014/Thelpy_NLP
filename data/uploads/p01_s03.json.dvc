@@ -1,0 +1,5 @@
+outs:
+- md5: f40b386ea276ab04fb1ec570504252e3
+  size: 7332
+  hash: md5
+  path: p01_s03.json
