@@ -164,8 +164,10 @@ class SessionKeywordsRequest(SingleSessionSource):
                                                         "(domyślnie KEYWORDS_FILE = data/keywords.yaml)")
     background: bool = Field(True, description="normalizuj na tle chunków całej kolekcji (inne sesje) — "
                                                "obniża hasła i frazy typowe dla każdej rozmowy")
+    language: Optional[str] = Field(None, description='język SESJI: "pl" / "en" (albo "Polish", "polski"); '
+                                    "wybiera stemmer, stopwords i nazwy haseł do embeddingu; puste = wykryj z tekstu")
 
-    @field_validator("vocab_file", mode="before")
+    @field_validator("vocab_file", "language", mode="before")
     @classmethod
     def _empty_vocab(cls, v):
         return None if isinstance(v, str) and not v.strip() else v

@@ -7,7 +7,8 @@ A. Słownik (data/keywords.yaml): dla każdego hasła dwa sygnały
 B. Wolne frazy (KeyBERT-style): n-gramy z wypowiedzi klienta, ranking po podobieństwie do
    wektora sesji (średnia wektorów chunków) + MMR dla różnorodności.
 
-Opis krok po kroku: thelpy_rag/KEYWORDS.md.
+Język sesji (language="pl" / "en" / None = wykryj) wybiera stemmer, stopwords, wtrącenia i tekst
+hasła do embeddingu (patrz LANGS).
 """
 from __future__ import annotations
 
@@ -21,10 +22,10 @@ import numpy as np
 import yaml
 
 from . import config
-from .sparse import ENGLISH_STOPWORDS, TOKEN_RE, get_stemmer
+from .sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE, get_stemmer
 
 # wtrącenia rozmowy, które nie są keywordami (dokładane do stopwords przy wolnych frazach)
-FILLERS = set("""
+FILLERS_EN = set("""
 yes yeah yep nope no okay ok alright right well um uh huh mm hmm mhm oh ah eh
 suppose guess kinda sorta dunno gonna wanna gotta cause cos stuff thing things something anything
 everything nothing maybe quite pretty actually obviously basically really just like know think mean
@@ -32,7 +33,54 @@ kind sort said say saying says tell told got get getting go going goes went come
 bit little bad good sure probably definitely exactly totally crosstalk inaudible laughs laughing
 sounds sound way time times day today people person doesn don didn isn wasn aren ll ve re
 """.split())
-KEYWORD_TEMPLATE = "The client talks about {}."   # dodatkowy tekst hasła — kontekst zdania stabilizuje embedding
+FILLERS_PL = set("""
+tak nie no noo dobrze okej ok aha acha mhm yhm hmm eee yyy ehm właśnie jakby znaczy wiesz wie pan pani
+pewnie chyba może raczej trochę bardzo naprawdę faktycznie generalnie ogólnie jakoś jakiś jakaś jakieś
+coś cośtam czegoś czymś nic niczego wszystko wszystkiego wszyscy ktoś kogoś zawsze nigdy czasem czasami
+teraz wtedy potem później tutaj tam taki taka takie takiego tego temu tym tych mój moja moje mojego mnie
+mówię mówi mówisz mówił mówiła powiedział powiedziała powiedzieć wiem wiesz wiedzieć myślę myśli myślisz
+mieć miał miała mają mamy macie robię robi zrobić robić idzie było będzie byłem byłam jestem jesteś są
+dzień dni czas razy raz ludzie człowiek rzecz rzeczy sprawa sprawy sposób kurczę śmiech niezrozumiałe
+prostu jednak jeśli jeżeli sobie siebie niego niej nim nią jemu wiele więcej mniej coraz kiedyś zawsze
+gdzieś dlatego bo bym byś było by może można trzeba musi muszę chcę chce chciał chciała zaczął zaczęła
+też także jeszcze już tylko nawet ponieważ chociaż albo czyli właściwie naprawdę ten ta to ci te tamten
+""".split())
+
+
+@dataclass(frozen=True)
+class Lang:
+    code: str
+    stemmer: str                 # nazwa algorytmu Snowball
+    stopwords: frozenset
+    template: str                # dodatkowy tekst hasła — kontekst zdania stabilizuje embedding
+    use_key: bool                # nazwa hasła do embeddingu: klucz z YAML (po polsku) zamiast label (po angielsku)
+
+
+LANGS = {
+    "en": Lang("en", "english", frozenset(ENGLISH_STOPWORDS | FILLERS_EN), "The client talks about {}.", False),
+    "pl": Lang("pl", "polish", frozenset(POLISH_STOPWORDS | FILLERS_PL), "Klient mówi o temacie: {}.", True),
+}
+LANG_ALIASES = {"english": "en", "angielski": "en", "polish": "pl", "polski": "pl"}
+DEFAULT_LANG = "en"
+
+
+def resolve_lang(language: str | None, texts: list[str] | None = None) -> Lang:
+    """"pl" / "Polish" / "polski" -> LANGS["pl"]; None -> wykrycie z texts (albo DEFAULT_LANG)."""
+    if language and language.strip():
+        code = language.strip().lower()
+        code = LANG_ALIASES.get(code, code)
+        if code not in LANGS:
+            raise ValueError(f"Keywordy: nieobsługiwany język {language!r}, dostępne: {', '.join(LANGS)}")
+        return LANGS[code]
+    return LANGS[detect_language(texts) if texts else DEFAULT_LANG]
+
+
+def detect_language(texts: list[str]) -> str:
+    """Prosta heurystyka: który zestaw stopwords pokrywa więcej tokenów (+ polskie znaki diakrytyczne)."""
+    toks = TOKEN_RE.findall(" ".join(texts).lower())
+    pl = sum(t in POLISH_STOPWORDS for t in toks) + sum(any(c in "ąćęłńóśźż" for c in t) for t in toks)
+    en = sum(t in ENGLISH_STOPWORDS for t in toks)
+    return "pl" if pl > en else "en"
 CLIENT_ROLES = ("Client:", "Patient:")
 LINE_RE = re.compile(r"^([A-Z][\w ]{0,20}):\s?", re.MULTILINE)
 
@@ -45,9 +93,10 @@ class Keyword:
     aliases: list[str] = field(default_factory=list)
     desc: str | None = None
 
-    def texts(self) -> list[str]:
-        """Teksty, których embeddingi uśredniamy w jeden wektor hasła."""
-        out = [self.label, KEYWORD_TEMPLATE.format(self.label), *self.aliases]
+    def texts(self, lang: Lang = LANGS[DEFAULT_LANG]) -> list[str]:
+        """Teksty, których embeddingi uśredniamy w jeden wektor hasła (nazwa w języku sesji)."""
+        name = self.key if lang.use_key else self.label
+        out = [name, lang.template.format(name), *self.aliases]
         return out + ([self.desc] if self.desc else [])
 
 
@@ -65,13 +114,15 @@ def load_vocab(path: str | Path = config.KEYWORDS_FILE) -> list[Keyword]:
     return vocab
 
 
-_stemmer = get_stemmer(config.BM25_STEMMER)
+_stemmers: dict[str, object] = {}
 
 
-def terms(text: str) -> list[str]:
-    """Tokeny po stemmingu, BEZ usuwania stopwords (żeby frazy typu "split up" dało się dopasować)."""
-    toks = TOKEN_RE.findall(text.lower())
-    return _stemmer.stemWords(toks) if _stemmer else toks
+def terms(text: str, lang: Lang = LANGS[DEFAULT_LANG]) -> list[str]:
+    """Tokeny po stemmingu języka sesji, BEZ usuwania stopwords (żeby frazy typu "split up" dało się dopasować)."""
+    if lang.stemmer not in _stemmers:
+        _stemmers[lang.stemmer] = get_stemmer(lang.stemmer)
+    stemmer, toks = _stemmers[lang.stemmer], TOKEN_RE.findall(text.lower())
+    return stemmer.stemWords(toks) if stemmer else toks
 
 
 def count_phrase(tokens: list[str], phrase: tuple[str, ...]) -> int:
@@ -86,10 +137,10 @@ def _normalize(x: np.ndarray) -> np.ndarray:
 _vocab_cache: dict[str, np.ndarray] = {}
 
 
-def vocab_matrix(vocab: list[Keyword], embedder) -> np.ndarray:
+def vocab_matrix(vocab: list[Keyword], embedder, lang: Lang = LANGS[DEFAULT_LANG]) -> np.ndarray:
     """Macierz K×D: wektor hasła = znormalizowana średnia embeddingów jego tekstów.
-    Cache w pamięci i na dysku (data/keyword_cache/), klucz = treść słownika + model."""
-    texts = [k.texts() for k in vocab]
+    Cache w pamięci i na dysku (data/keyword_cache/), klucz = treść słownika (w wersji języka) + model."""
+    texts = [k.texts(lang) for k in vocab]
     key = hashlib.md5((repr(texts) + embedder.model).encode()).hexdigest()[:12]
     if key in _vocab_cache:
         return _vocab_cache[key]
@@ -158,6 +209,22 @@ def background_vectors(client, collection: str, limit: int = 2000) -> np.ndarray
 
 
 # --- A. słownik ----------------------------------------------------------------------
+MIN_STEM = 4    # krótszy rdzeń jednowyrazowego aliasu -> tylko dosłownie (pl: "wine"->"win" łapałby "wina")
+
+
+def alias_phrases(aliases: list[str], lang: Lang) -> set[tuple[str, tuple[str, ...]]]:
+    """Aliasy -> {("stem" | "raw", tokeny)}. Aliasy złożone z samych stopwords języka sesji są pomijane
+    (pl: "ma", "mam" to „mieć”, nie „mama”); krótki rdzeń jednego słowa porównujemy bez stemmingu."""
+    out = set()
+    for a in aliases:
+        raw = tuple(TOKEN_RE.findall(a.lower()))
+        if not raw or all(t in lang.stopwords for t in raw):
+            continue
+        stem = tuple(terms(a, lang))
+        out.add(("raw", raw) if len(stem) == 1 and len(stem[0]) < MIN_STEM else ("stem", stem))
+    return out
+
+
 def semantic_scores(chunk_vecs: np.ndarray, vocab_vecs: np.ndarray,
                     background: np.ndarray | None = None) -> np.ndarray:
     """Macierz n×K "jak bardzo chunk i jest o haśle k", w jednostkach odchylenia standardowego.
@@ -179,17 +246,18 @@ def semantic_scores(chunk_vecs: np.ndarray, vocab_vecs: np.ndarray,
 def score_vocab(payloads: list[dict], vocab: list[Keyword], vocab_vecs: np.ndarray,
                 background: np.ndarray | None = None, top_n: int = 10, top_frac: float = 0.15,
                 chunk_threshold: float = config.KW_CHUNK_Z, lex_weight: float = config.KW_LEX_WEIGHT,
-                min_score: float = 0.0) -> list[dict]:
+                min_score: float = 0.0, lang: Lang = LANGS[DEFAULT_LANG]) -> list[dict]:
     """Ranking haseł słownika dla jednej sesji (payloads z "_dense", po chunk_index)."""
     z = semantic_scores(chunk_vectors(payloads), vocab_vecs, background)          # n × K
     m = max(1, math.ceil(top_frac * len(payloads)))
     semantic = np.sort(z, axis=0)[-m:].mean(axis=0)                                # średnia z m najlepszych chunków
 
-    chunk_terms = [terms(speaker_text(p, None)) for p in payloads]     # bez etykiet "Therapist:" / "Client:"
+    texts = [speaker_text(p, None) for p in payloads]                   # bez etykiet "Therapist:" / "Client:"
+    chunk_terms = {"stem": [terms(t, lang) for t in texts], "raw": [TOKEN_RE.findall(t.lower()) for t in texts]}
     out = []
     for k, kw in enumerate(vocab):
-        phrases = {tuple(terms(a)) for a in kw.aliases + [kw.label]} - {()}
-        per_chunk = [sum(count_phrase(t, ph) for ph in phrases) for t in chunk_terms]
+        phrases = alias_phrases(kw.aliases + [kw.label, kw.key], lang)
+        per_chunk = [sum(count_phrase(chunk_terms[mode][i], ph) for mode, ph in phrases) for i in range(len(texts))]
         hits = sum(per_chunk)
         score = float(semantic[k]) + lex_weight * math.log1p(hits)
         present = [p for p, h, s in zip(payloads, per_chunk, z[:, k]) if h or s >= chunk_threshold]
@@ -202,12 +270,13 @@ def score_vocab(payloads: list[dict], vocab: list[Keyword], vocab_vecs: np.ndarr
 
 # --- B. wolne frazy (KeyBERT-style) ---------------------------------------------------
 def candidate_phrases(texts: list[str], ngram_range=(1, 3), max_candidates: int = 300,
-                      min_count: int = 2) -> list[tuple[str, int]]:
-    """N-gramy bez stopwords (sklearn CountVectorizer) z liczbą wystąpień, najczęstsze pierwsze."""
+                      min_count: int = 2, lang: Lang = LANGS[DEFAULT_LANG]) -> list[tuple[str, int]]:
+    """N-gramy bez stopwords języka sesji (sklearn CountVectorizer) z liczbą wystąpień, najczęstsze pierwsze."""
     from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
 
-    stop = sorted(ENGLISH_STOPWORDS | set(ENGLISH_STOP_WORDS) | FILLERS)
-    vec = CountVectorizer(ngram_range=ngram_range, stop_words=stop, token_pattern=r"(?u)\b[a-zA-Z]{3,}\b")
+    stop = set(lang.stopwords) | (set(ENGLISH_STOP_WORDS) if lang.code == "en" else set())
+    # litery Unicode (także ą, ę, ł, ...), min. 3 znaki, bez cyfr i "_"
+    vec = CountVectorizer(ngram_range=ngram_range, stop_words=sorted(stop), token_pattern=r"(?u)\b[^\W\d_]{3,}\b")
     try:
         counts = vec.fit_transform(texts).sum(axis=0).A1
     except ValueError:      # pusty słownik (np. sesja bez wypowiedzi klienta)
@@ -232,12 +301,12 @@ def mmr_rel(rel: np.ndarray, cands: np.ndarray, top_n: int, diversity: float) ->
 
 def extract_free(payloads: list[dict], embedder, top_n: int = 10, diversity: float = 0.5,
                  client_only: bool = True, max_candidates: int = 300,
-                 background: np.ndarray | None = None) -> list[dict]:
+                 background: np.ndarray | None = None, lang: Lang = LANGS[DEFAULT_LANG]) -> list[dict]:
     """background: wektory chunków całej kolekcji; jeśli są w niej też inne sesje, trafność frazy to
     cos(fraza, sesja) − cos(fraza, tło) — fraza typowa dla KAŻDEJ rozmowy terapeutycznej spada."""
     roles = CLIENT_ROLES if client_only else None
     texts = [speaker_text(p, roles) for p in payloads]
-    cands = candidate_phrases(texts, max_candidates=max_candidates)
+    cands = candidate_phrases(texts, max_candidates=max_candidates, lang=lang)
     if not cands:
         return []
     doc = _normalize(chunk_vectors(payloads).mean(axis=0))                     # wektor całej sesji
@@ -254,10 +323,13 @@ def extract_free(payloads: list[dict], embedder, top_n: int = 10, diversity: flo
 # --- całość ------------------------------------------------------------------------------
 def session_keywords(payloads: list[dict], embedder, vocab: list[Keyword] | None = None,
                      background: np.ndarray | None = None, top_n: int = 10, free_top_n: int = 10,
-                     diversity: float = 0.5, client_only: bool = True) -> dict:
+                     diversity: float = 0.5, client_only: bool = True, language: str | None = None) -> dict:
+    """language: język SESJI ("pl", "en", "Polish", ...); None = wykryj z tekstu chunków."""
     vocab = vocab or load_vocab()
-    vocab_vecs = vocab_matrix(vocab, embedder)
-    return {"vocab": score_vocab(payloads, vocab, vocab_vecs, background, top_n=top_n),
+    lang = resolve_lang(language, [p["text"] for p in payloads])
+    vocab_vecs = vocab_matrix(vocab, embedder, lang)
+    return {"language": lang.code, "language_detected": not (language and language.strip()),
+            "vocab": score_vocab(payloads, vocab, vocab_vecs, background, top_n=top_n, lang=lang),
             "free": extract_free(payloads, embedder, top_n=free_top_n, diversity=diversity,
-                                 client_only=client_only, background=background) if free_top_n else [],
+                                 client_only=client_only, background=background, lang=lang) if free_top_n else [],
             "vocab_size": len(vocab), "background_chunks": 0 if background is None else len(background)}

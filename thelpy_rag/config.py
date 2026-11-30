@@ -30,7 +30,9 @@ LLM_TEMPERATURE = float(_env("LLM_TEMPERATURE", "0.2"))
 LLM_ANSWER_RESERVE = int(_env("LLM_ANSWER_RESERVE", "1024"))  # tokeny zostawione na odpowiedź
 LLM_THINK_RESERVE = int(_env("LLM_THINK_RESERVE", "2048"))    # dodatkowe tokeny na rozumowanie przy think=true
 
-TOKENIZER_NAME = _env("TOKENIZER_NAME", "BAAI/bge-m3")
+TOKENIZER_NAME = _env("TOKENIZER_NAME", "BAAI/bge-m3")             # chunkowanie (tokeny modelu embeddingów)
+# liczenie promptu LLM-a: tokenizer TEGO modelu (Qwen tnie polski i cyfry drobniej niż bge-m3 — ~1.27×)
+LLM_TOKENIZER_NAME = _env("LLM_TOKENIZER_NAME", "Qwen/Qwen3.5-4B")
 
 QUERY_INSTRUCTION = _env(
     "QUERY_INSTRUCTION",
@@ -69,6 +71,19 @@ STRATEGIES = {
     "turns4":         {"type": "turn_window", "n_turns": 4, "overlap_turns": 0},
     "turns8":         {"type": "turn_window", "n_turns": 8, "overlap_turns": 0},
 }
+
+# --- strategie do ewaluacji dense (notebooks/dense_eval.ipynb) ---------------
+# budżet B w tokenach bge-m3; overlap ~25% B; topic: segmenty < B/4 łączone z sąsiadem
+EVAL_BUDGETS = (128, 256, 512)
+for _b in EVAL_BUDGETS:
+    STRATEGIES.setdefault(f"fixed{_b}", {"type": "fixed_tokens", "size": _b, "overlap": 0})
+    STRATEGIES[f"fixed{_b}_ov"] = {"type": "fixed_tokens", "size": _b, "overlap": _b // 4}
+    STRATEGIES[f"turnbud{_b}"] = {"type": "turn_budget", "max_tokens": _b, "overlap_tokens": 0}
+    STRATEGIES[f"turnbud{_b}_ov"] = {"type": "turn_budget", "max_tokens": _b, "overlap_tokens": _b // 4}
+    STRATEGIES[f"topic{_b}"] = {"type": "topic_segments", "max_tokens": _b, "min_tokens": _b // 4}
+EVAL_STRATEGIES = [f"{kind}{b}{ov}" for kind, ov in (("fixed", ""), ("fixed", "_ov"), ("turnbud", ""),
+                                                      ("turnbud", "_ov"), ("topic", ""))
+                   for b in EVAL_BUDGETS]
 
 
 def collection_name(strategy: str) -> str:

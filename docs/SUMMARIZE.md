@@ -128,7 +128,7 @@ Każdy chunk zamienia się w **element** (`item`):
     `(topics: Friends and social life 59%, ...; subtopics: ...)`.
 - `first` / `last` to pierwsza i ostatnia tura chunka (z `turn_ids`). Z nich budowane są zakresy
   `T001–T128` w promptach, logach i wyniku.
-- `tokens` to liczba tokenów tekstu (tokenizer `TOKENIZER_NAME`, domyślnie bge-m3) plus tokeny
+- `tokens` to liczba tokenów tekstu (tokenizer `LLM_TOKENIZER_NAME`, domyślnie Qwen/Qwen3.5-4B — ten sam co model LLM) plus tokeny
   separatora `\n\n---\n\n`, którym bloki są sklejane.
 
 Streszczenie z poziomu map/reduce też staje się elementem, z nagłówkiem zakresu:
@@ -473,7 +473,8 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 | `LLM_NUM_CTX` | 8192 | okno modelu, a z nim budżet bloku i to, kiedy wystarcza stuff |
 | `LLM_ANSWER_RESERVE` | 1024 | limit finału `full` = max(to, 1536) |
 | `LLM_TEMPERATURE` | 0.2 | losowość odpowiedzi |
-| `TOKENIZER_NAME` | BAAI/bge-m3 | liczenie tokenów do budżetów |
+| `TOKENIZER_NAME` | BAAI/bge-m3 | tokeny przy chunkowaniu (model embeddingów) |
+| `LLM_TOKENIZER_NAME` | Qwen/Qwen3.5-4B | liczenie promptu i budżetów bloków (tokenizer modelu LLM; bge-m3 zaniża polski tekst ~1.27×) |
 
 **Stałe w kodzie** ([`summarize.py`](summarize.py)):
 

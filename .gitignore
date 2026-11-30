@@ -7,3 +7,5 @@ qdrant_snapshots/
 *.pyc
 data/data/uploads/
 data/
+.venv-eval/
+results/

@@ -381,7 +381,8 @@ def session_keywords(req: schemas.SessionKeywordsRequest, res: Resources) -> dic
     vocab = kw.load_vocab(server_path(req.vocab_file) if req.vocab_file else config.KEYWORDS_FILE)
     background = kw.background_vectors(res.client, collection) if req.background else None
     result = kw.session_keywords(payloads, res.embedder, vocab=vocab, background=background, top_n=req.top_n,
-                                 free_top_n=req.free_top_n, diversity=req.diversity, client_only=req.client_only)
+                                 free_top_n=req.free_top_n, diversity=req.diversity, client_only=req.client_only,
+                                 language=req.language)
     return {**out, **result}
 
 

@@ -5,6 +5,7 @@ Jak powstaje wynik: thelpy_rag/KEYWORDS.md.
 
     python -m scripts.session_keywords data/annomi_64.json --skip-ingest
     python -m scripts.session_keywords data/annomi_121.json --skip-ingest --top-n 20 --free-top-n 15 --diversity 0.7
+    python -m scripts.session_keywords data/pl_session_1.json --skip-ingest --language pl
     python -m scripts.session_keywords data/annomi_64.json --skip-ingest --vocab moj_slownik.yaml --no-background
 """
 import argparse
@@ -34,6 +35,7 @@ def main():
     ap.add_argument("--free-top-n", type=int, default=10, help="ile wolnych fraz (0 = pomiń)")
     ap.add_argument("--diversity", type=float, default=0.5, help="MMR: 0 = trafność, 1 = różnorodność")
     ap.add_argument("--all-speakers", action="store_true", help="wolne frazy także z wypowiedzi terapeuty")
+    ap.add_argument("--language", default=None, help="język sesji: pl / en (domyślnie: wykryj z tekstu)")
     ap.add_argument("--no-background", action="store_true", help="bez normalizacji na tle całej kolekcji")
     args = ap.parse_args()
 
@@ -56,7 +58,8 @@ def main():
 
     res = kw.session_keywords(payloads, embedder, vocab=vocab, background=background, top_n=args.top_n,
                               free_top_n=args.free_top_n, diversity=args.diversity,
-                              client_only=not args.all_speakers)
+                              client_only=not args.all_speakers, language=args.language)
+    print(f"Język sesji: {res['language']}{' (wykryty)' if res['language_detected'] else ''}")
 
     header("HASŁA ZE SŁOWNIKA")
     print(f"{'hasło':28s} {'score':>6s} {'semant.':>7s} {'trafienia':>9s} {'pokrycie':>8s}  tury")

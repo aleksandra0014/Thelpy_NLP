@@ -6,7 +6,7 @@ import warnings
 import requests
 
 from . import config
-from .chunking import get_tokenizer
+from .chunking import get_llm_tokenizer
 
 SYSTEM_PROMPT = (
     "You are an assistant analysing psychotherapy session transcripts. "
@@ -77,7 +77,7 @@ def build_messages(question: str, payloads: list[dict], formatter=None, language
 
 
 def count_prompt_tokens(messages: list[dict]) -> int:
-    tok = get_tokenizer()
+    tok = get_llm_tokenizer()
     return sum(tok.count(m["content"]) for m in messages) + TEMPLATE_OVERHEAD
 
 

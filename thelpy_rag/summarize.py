@@ -15,7 +15,7 @@ import time
 from qdrant_client import QdrantClient
 
 from . import config
-from .chunking import get_tokenizer
+from .chunking import get_llm_tokenizer
 from .llm import TEMPLATE_OVERHEAD, chat, check_prompt_fits, format_context, language_name, system_prompt
 
 SEPARATOR = "\n\n---\n\n"
@@ -174,7 +174,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
         raise ValueError("Brak chunków do podsumowania")
     log = log or (lambda _msg: None)
     t_start = time.perf_counter()
-    tok = get_tokenizer()
+    tok = get_llm_tokenizer()
     fmt = formatter or format_context
     focus_note = FOCUS_NOTE.format(focus=focus) if focus else ""
     lang = language_name(language)
