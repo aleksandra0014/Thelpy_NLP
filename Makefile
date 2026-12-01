@@ -54,8 +54,8 @@ shell:  ## powłoka w kontenerze backendu
 dev:  ## serwer lokalnie z .venv, z auto-przeładowaniem po zmianie kodu (zatrzymaj wcześniej kontener backendu: port 8000)
 	THELPY_API_RELOAD=1 THELPY_API_PORT=$(PORT) $(PY) -m thelpy_api
 
-pull:  ## dvc pull + wgranie do Qdranta brakujących sesji (backend musi działać)
+pull:  ## ręcznie to, co robi hook post-merge: dvc pull + wgranie brakujących sesji do Qdranta
 	$(PY) -m scripts.data_sync pull
 
-push:  ## dvc add + dvc push danych, commit plików .dvc (potem git push)
+push:  ## ręcznie to, co robi hook pre-push: dvc add, commit plików .dvc, dvc push
 	$(PY) -m scripts.data_sync push

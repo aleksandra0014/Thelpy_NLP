@@ -1,0 +1,5 @@
+outs:
+- md5: 53b973f147f2709133b4023896df5660
+  size: 18649
+  hash: md5
+  path: keywords.yaml

@@ -1,0 +1,5 @@
+outs:
+- md5: 923356822b742872cd3b37ed6dcf9011
+  size: 133
+  hash: md5
+  path: abc.json

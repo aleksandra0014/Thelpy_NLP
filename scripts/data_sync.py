@@ -1,7 +1,8 @@
-"""Dane Thelpy w DVC (Google Drive) i odtwarzanie Qdranta z plików. Backend musi działać (make up).
+"""Dane Thelpy w DVC (Google Drive, folder dvc_thelpy/nlp) i odtwarzanie Qdranta z plików.
 
-    python -m scripts.data_sync pull   # dvc pull, potem wgrywa do Qdranta sesje, których w nim brakuje
-    python -m scripts.data_sync push   # dvc add + dvc push plików sesji, commit plików .dvc (git push robisz sam)
+Uruchamiane same przez hooki gita (git config core.hooksPath hooks):
+    python -m scripts.data_sync push   # pre-push: dvc add, commit plików .dvc, dvc push
+    python -m scripts.data_sync pull   # post-merge: dvc pull, potem wgrywa do Qdranta brakujące sesje
 
 Źródło: data/ingested/<session_id>.json (zapisuje je POST /ingest): plik sesji, strategie, tematy.
 """
@@ -20,6 +21,11 @@ TRACKED = ["*.json", "uploads/*.json", "ingested/*.json", "keywords.yaml"]
 def run(*command: str) -> None:
     print(" ".join(command))
     subprocess.run(command, check=True)
+
+
+def dvc(*args: str) -> None:
+    """DVC z Pythona tego środowiska (hook nie musi mieć aktywnego .venv)."""
+    run(sys.executable, "-m", "dvc", *args)
 
 
 def sessions_in(strategy: str) -> set[str]:
@@ -53,26 +59,34 @@ def tracked_files() -> list[str]:
     return [str(path) for pattern in TRACKED for path in sorted(DATA.glob(pattern))]
 
 
-def push() -> None:
+def has_staged() -> bool:
+    """Czy git ma zmiany w data/ czekające na commit."""
+    command = ["git", "diff", "--cached", "--quiet", "--", str(DATA)]
+    return subprocess.run(command, check=False).returncode != 0
+
+
+def push() -> int:
+    """Nowe pliki .dvc: commit i 1 (push trzeba powtórzyć). Bez zmian: dvc push i 0."""
     files = tracked_files()
-    if not files:
-        print("Brak plików do wysłania.")
-        return
-    run("dvc", "add", *files)
-    run("dvc", "push")
+    if files:
+        dvc("add", "--quiet", *files)
     run("git", "add", "-A", str(DATA))
-    staged = subprocess.run(["git", "diff", "--cached", "--quiet", "--", str(DATA)], check=False).returncode != 0
-    if not staged:
-        print("Nic nowego do zapisania w gicie.")
-        return
-    run("git", "commit", "-m", "DVC: dane Thelpy", "--", str(DATA))
-    print("Gotowe. Wyślij commit: git push")
+    if has_staged():
+        run("git", "commit", "-m", "DVC: dane Thelpy", "--", str(DATA))
+        print("To nie błąd: dodano commit z nowymi danymi, a git przerwał push. Zrób git push jeszcze raz.")
+        return 1
+    dvc("push")
+    return 0
 
 
-def pull() -> None:
-    run("dvc", "pull")
-    restore()
+def pull() -> int:
+    dvc("pull")
+    try:
+        restore()
+    except requests.ConnectionError:
+        print(f"Backend nie odpowiada ({URL}), Qdrant nieuzupełniony. Po make up: python -m scripts.data_sync pull")
     print("Gotowe.")
+    return 0
 
 
 if __name__ == "__main__":
@@ -80,4 +94,4 @@ if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""
     if name not in commands:
         raise SystemExit(__doc__)
-    commands[name]()
+    sys.exit(commands[name]())

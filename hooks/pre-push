@@ -1,0 +1,5 @@
+#!/bin/sh
+# before git push: add the Thelpy data to DVC and send it to Google Drive (dvc_thelpy/nlp)
+py=.venv/bin/python
+[ -f .venv/Scripts/python.exe ] && py=.venv/Scripts/python.exe
+"$py" -m scripts.data_sync push
