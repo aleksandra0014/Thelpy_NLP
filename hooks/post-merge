@@ -1,0 +1,5 @@
+#!/bin/sh
+# after git pull: download the Thelpy data from DVC and fill Qdrant
+py=.venv/bin/python
+[ -f .venv/Scripts/python.exe ] && py=.venv/Scripts/python.exe
+"$py" -m scripts.data_sync pull

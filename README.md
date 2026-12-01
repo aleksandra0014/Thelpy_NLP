@@ -1,5 +1,33 @@
 # Thelpy_NLP
 
+Pełna instrukcja uruchomienia od zera: [docs/URUCHOMIENIE.md](docs/URUCHOMIENIE.md).
+
+## Dane w DVC (Google Drive)
+
+Sesje (`data/uploads/`), zapis wgrań (`data/ingested/`), `data/keywords.yaml` i pliki `data/*.json` są w DVC.
+Qdranta odtwarza się z nich, więc jego samego nie trzeba kopiować. Remote `drive` to folder `dvc_thelpy/nlp`
+na Google Drive (obok `dvc_thelpy/relacyjna` z repo audio_thelpy).
+
+Raz, w folderze repo z aktywnym `.venv` (`client_id` i `client_secret` od zespołu, te same co w audio_thelpy;
+`--local` zapisuje je w `.dvc/config.local`, którego nie ma w gicie):
+
+```bash
+pip install "dvc[gdrive]"
+dvc remote modify --local drive gdrive_client_id 'TWOJ_CLIENT_ID'
+dvc remote modify --local drive gdrive_client_secret 'TWOJ_CLIENT_SECRET'
+git config core.hooksPath hooks
+```
+
+Ostatnia komenda włącza hooki z `hooks/`, które robią wszystko same:
+
+- `git pull`: hook `post-merge` pobiera dane z Drive i wgrywa do Qdranta brakujące sesje (backend musi działać;
+  jeśli nie działa, po `make up` uruchom `make pull`).
+- `git push`: hook `pre-push` dodaje nowe dane do DVC, robi commit „DVC: dane Thelpy” i przerywa push. To nie błąd:
+  zrób `git push` drugi raz, wtedy dane idą na Drive.
+
+Przy pierwszym użyciu otworzy się logowanie Google. Sprawdzenie: `dvc status -c` ma wypisać „in sync”.
+`make pull` / `make push` robią to samo ręcznie.
+
 ## Serwer API (FastAPI)
 
 Opis wszystkich endpointów: [thelpy_api/README.md](thelpy_api/README.md).

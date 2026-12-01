@@ -31,6 +31,7 @@ from thelpy_topics import integration, taxonomy
 from . import schemas
 
 UPLOAD_DIR = config.PROJECT_ROOT / "data" / "uploads"   # sesje przysłane w zapytaniu (JSON / upload)
+INGESTED_DIR = config.PROJECT_ROOT / "data" / "ingested"  # gdzie wgrano sesje; z tego scripts/data_sync.py odtwarza Qdranta
 
 # logger uvicorna ma już handler i poziom INFO -> postęp długich operacji widać w konsoli serwera
 log = logging.getLogger("uvicorn.error")
@@ -216,7 +217,41 @@ def remove_session(strategy: str, session_id: str, res: Resources) -> dict:
     name = config.collection_name(strategy_name(strategy))
     require_collection(res, name)
     delete_session(res.client, name, session_id)
+    forget_ingested(session_id, strategy_name(strategy))
     return {"collection": name, "session_id": session_id, "deleted": True}
+
+
+# --- zapis wgrań (odtwarzanie Qdranta z plików: scripts/data_sync.py) --------------
+def ingested_path(session_id: str) -> Path:
+    return INGESTED_DIR / (re.sub(r"[^\w.-]", "_", session_id) + ".json")
+
+
+def read_ingested(session_id: str) -> dict | None:
+    path = ingested_path(session_id)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def save_ingested(session_id: str, file: Path, strategies: list[str], topics: bool) -> None:
+    """Dopisuje strategie do data/ingested/<session_id>.json (plik sesji, strategie, tematy, model embeddingów)."""
+    old = read_ingested(session_id) or {"strategies": []}
+    inside = file.is_relative_to(config.PROJECT_ROOT)
+    record = {"session_id": session_id, "file": str(file.relative_to(config.PROJECT_ROOT) if inside else file),
+              "strategies": sorted(set(old["strategies"]) | set(strategies)),
+              "topics": topics, "embed_model": config.EMBED_MODEL}
+    INGESTED_DIR.mkdir(parents=True, exist_ok=True)
+    ingested_path(session_id).write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def forget_ingested(session_id: str, strategy: str) -> None:
+    """Usuwa strategię z zapisu sesji; bez strategii plik znika (sesja nie wróci przy odtwarzaniu)."""
+    record = read_ingested(session_id)
+    if record is None:
+        return
+    record["strategies"] = [s for s in record["strategies"] if s != strategy]
+    if not record["strategies"]:
+        ingested_path(session_id).unlink()
+        return
+    ingested_path(session_id).write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 # --- ingest (scripts/ingest.py) -------------------------------------------------
@@ -265,6 +300,8 @@ def ingest(req: schemas.IngestRequest, res: Resources) -> dict:
             row["collection"] = name
             row["points"] = upsert_chunks(res.client, name, session, chunks, dense, sparse)
             entry["strategies"].append(row)
+        if not req.dry_run:
+            save_ingested(session.session_id, path, strategies, req.topics)
         sessions.append(entry)
     return {"dry_run": req.dry_run, "topics": req.topics, "warnings": warnings, "sessions": sessions}
 
