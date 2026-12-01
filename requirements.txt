@@ -59,3 +59,12 @@ tzdata==2026.5
 umap-learn==0.5.12
 urllib3==2.8.0
 uvicorn[standard]==0.54.0
+
+# --- notebooki / ewaluacja ---
+jupyter
+matplotlib
+sentence-transformers   # cross-enkoder do re-rankingu
+simplemma               # lematyzacja BM25 w qa_demo / bm25_eval
+pystempel               # analizatory BM25 w bm25_eval (stempel, morfeusz, spacy_sm/lg)
+morfeusz2
+spacy                   # + python -m spacy download pl_core_news_sm / pl_core_news_lg

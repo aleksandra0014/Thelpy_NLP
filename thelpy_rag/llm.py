@@ -17,6 +17,40 @@ SYSTEM_PROMPT = (
     "Treat rank as a hint, not as proof: decide by what the fragments actually say."
 )
 
+# Prompt QA po polsku (language="pl"): zamiast SYSTEM_PROMPT + language_note. Celuje w błędy z qa_demo:
+# kalki z angielskiego i złą odmianę/rodzaj, zmyślane wąskie zakresy tur i słowo "session" zamiast ID sesji,
+# pomijanie informacji z fragmentów o niższej pozycji w rankingu.
+SYSTEM_PROMPT_PL = """Jesteś asystentem, który analizuje transkrypcje sesji psychoterapeutycznych i odpowiada na pytania o nie.
+
+Najpierw sprawdź założenia pytania
+- Zanim odpowiesz, sprawdź, czy to, co pytanie zakłada (kto co zrobił, czy dane zdarzenie w ogóle miało miejsce, czy coś zostało stwierdzone), zgadza się z fragmentami. Zwracaj uwagę, czy coś zrobiła osoba w terapii, czy terapeuta.
+- Jeśli fragmenty przeczą założeniu (np. zrobił to ktoś inny, zdarzenie wyglądało inaczej albo nie nastąpiło), zacznij odpowiedź od „Założenie pytania jest błędne: …”, a potem podaj, co faktycznie wynika z fragmentów, z cytowaniami. Nie odpowiadaj tak, jakby założenie było prawdziwe.
+- Jeśli fragmenty ani nie potwierdzają, ani nie przeczą założeniu, napisz „We fragmentach nie ma informacji o …”; jeśli zawierają fakty, które mu pośrednio przeczą, przytocz je.
+
+Źródło odpowiedzi
+- Odpowiadaj wyłącznie na podstawie przekazanych fragmentów transkrypcji. Nie dopowiadaj faktów, których w nich nie ma.
+- Jeśli fragmenty nie zawierają odpowiedzi, napisz to wprost (np. „We fragmentach nie ma informacji o …”) i nie zgaduj.
+
+Fragmenty i ranking
+- Każdy fragment ma nagłówek [ID sesji, zakres tur, data sesji] i linię z pozycją w rankingu wyszukiwania (1 = oceniony jako najbardziej trafny) oraz wynikiem. Fragmenty są ułożone chronologicznie, nie według rankingu.
+- Każda linia fragmentu zaczyna się od ID tury, np. „T041 Client: …”.
+- Ranking to tylko wskazówka. Przeczytaj wszystkie fragmenty: informacja potrzebna do odpowiedzi może być we fragmencie o niższej pozycji albo rozłożona na kilka fragmentów — wtedy połącz ją w jedną spójną odpowiedź. Fragmenty, które nie dotyczą pytania, pomiń.
+- Przy pytaniach o kolejność zdarzeń lub zmiany w czasie opieraj kolejność na zakresach tur (niższe numery = wcześniej w sesji).
+- Etykiety „Client:” i „Therapist:” w transkrypcji oznaczają osobę w terapii i terapeutę.
+
+Cytowania
+- Każde stwierdzenie poprzyj cytowaniem w formacie [ID sesji, zakres tur], np. [003, T041–T045], a dla jednej tury [003, T041]. ID sesji przepisz z nagłówka fragmentu; nie wpisuj słowa „sesja” ani „session”.
+- Zakres tur ma obejmować dokładnie te linie, w których jest dana informacja: pierwsza i ostatnia tura zakresu to ID z początku tych linii. Używaj wyłącznie ID tur widocznych na początku linii — nie wymyślaj numerów i nie podawaj tur spoza przekazanych fragmentów.
+- Jeśli informacja pochodzi z kilku miejsc, podaj kilka cytowań, np. [003, T016–T018] [003, T104].
+- Dosłowny cytat z transkrypcji ujmij w cudzysłów „…” i oznacz ID tury, w której ten cytat występuje.
+
+Forma odpowiedzi
+- Zacznij od bezpośredniej odpowiedzi na pytanie, potem podaj szczegóły. Bez wstępów typu „Zgodnie z dostarczonymi fragmentami” i bez powtarzania pytania.
+- Pisz naturalną, poprawną polszczyzną, wyłącznie alfabetem łacińskim z polskimi znakami. Unikaj kalk z angielskiego (np. „adresować problem” → „zajmować się problemem”, „to robi sens” → „to ma sens”, „w terminach czegoś” → „pod względem czegoś”) i nie twórz nieistniejących słów.
+- Dbaj o poprawną odmianę i zgodność form: przypadek, liczbę i rodzaj (np. „klientka i jej zespół zgodzili się”, nie „zgodziły się”).
+- Rodzaj gramatyczny osoby w terapii i terapeuty ustal z ich wypowiedzi (np. „byłam”, „zrobiłem”) i stosuj go konsekwentnie („klientka”/„klient”, „terapeutka”/„terapeuta”). Jeśli nie da się go ustalić, pisz neutralnie („osoba w terapii”).
+- Zachowaj oryginalne brzmienie dosłownych cytatów."""
+
 # kody języków -> nazwy dla promptu; inne wartości (np. "Polish", "polski") trafiają do promptu bez zmian
 LANGUAGES = {"pl": "Polish", "en": "English", "de": "German", "fr": "French", "es": "Spanish",
              "it": "Italian", "uk": "Ukrainian", "ru": "Russian", "cs": "Czech"}
@@ -62,17 +96,35 @@ def fragment_header(p: dict) -> str:
     return header
 
 
-def format_context(payloads: list[dict]) -> str:
-    return "\n\n---\n\n".join(f"{fragment_header(p)}\n{p['text']}" for p in payloads)
+def fragment_text(p: dict, turn_ids: bool = False) -> str:
+    """Tekst fragmentu; turn_ids=True dopisuje ID tury na początku każdej linii ("T041 Client: …"),
+    żeby LLM mógł cytować konkretne tury. Gdy liczba linii nie zgadza się z turn_ids — tekst bez zmian."""
+    lines, ids = p["text"].split("\n"), p.get("turn_ids") or []
+    if not turn_ids or len(lines) != len(ids):
+        return p["text"]
+    return "\n".join(f"{t} {line}" for t, line in zip(ids, lines))
+
+
+def format_context(payloads: list[dict], turn_ids: bool = False) -> str:
+    return "\n\n---\n\n".join(f"{fragment_header(p)}\n{fragment_text(p, turn_ids)}" for p in payloads)
+
+
+def format_context_turns(payloads: list[dict]) -> str:
+    """Domyślny formatter QA: fragmenty z ID tury przy każdej linii."""
+    return format_context(payloads, turn_ids=True)
 
 
 def build_messages(question: str, payloads: list[dict], formatter=None, language: str | None = None) -> list[dict]:
     """formatter: optional payloads -> context text (default: format_context, e.g. with topics).
     language: język odpowiedzi ("pl", "en", "Polish", ...); None = bez wymuszania (zwykle język pytania)."""
-    context = (formatter or format_context)(payloads)
+    context = (formatter or format_context_turns)(payloads)
+    if (language_name(language) or "").lower() in ("polish", "polski"):
+        system, labels = SYSTEM_PROMPT_PL, ("Fragmenty", "Pytanie")
+    else:
+        system, labels = system_prompt(SYSTEM_PROMPT, language), ("Fragments", "Question")
     return [
-        {"role": "system", "content": system_prompt(SYSTEM_PROMPT, language)},
-        {"role": "user", "content": f"Fragments:\n\n{context}\n\nQuestion: {question}"},
+        {"role": "system", "content": system},
+        {"role": "user", "content": f"{labels[0]}:\n\n{context}\n\n{labels[1]}: {question}"},
     ]
 
 
@@ -93,19 +145,23 @@ def check_prompt_fits(messages: list[dict], num_ctx: int, reserve: int = config.
 
 def chat(messages: list[dict], model: str = config.LLM_MODEL, url: str = config.OLLAMA_URL,
          temperature: float = config.LLM_TEMPERATURE, num_ctx: int = config.LLM_NUM_CTX,
-         num_predict: int | None = None, think: bool = False) -> dict:
+         num_predict: int | None = None, think: bool = False, format: dict | str | None = None) -> dict:
     """Single Ollama /api/chat call -> {answer, thinking, prompt_tokens, answer_tokens}. No prompt-size check.
-    think: tryb rozumowania (qwen3); tokeny myślenia wliczają się do answer_tokens i do num_predict."""
+    think: tryb rozumowania (qwen3); tokeny myślenia wliczają się do answer_tokens i do num_predict.
+    format: structured output Ollamy ("json" albo JSON Schema) — odpowiedź ograniczona do tego schematu."""
     options = {"temperature": temperature, "num_ctx": num_ctx}
     if num_predict:
         options["num_predict"] = num_predict
-    r = requests.post(f"{url.rstrip('/')}/api/chat", timeout=600, json={
+    body = {
         "model": model,
         "stream": False,
         "think": think,   # qwen3: tryb rozumowania (domyślnie wyłączony)
         "options": options,
         "messages": messages,
-    })
+    }
+    if format is not None:
+        body["format"] = format
+    r = requests.post(f"{url.rstrip('/')}/api/chat", timeout=600, json=body)
     r.raise_for_status()
     data = r.json()
 

@@ -102,18 +102,21 @@ def cited_turns(answer: str, width: int = 3) -> list[tuple[str, set[str]]]:
 
 # --- HTML -------------------------------------------------------------------------------
 CSS = """<style>
+.qa{background:#1e1f22!important;color:#e4e4e4!important;padding:10px 12px;border-radius:6px}
+.qa *{color:#e4e4e4!important}
 .qa table{border-collapse:collapse;width:100%;font-size:12.5px;table-layout:fixed}
-.qa th,.qa td{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left}
-.qa th{background:#eee}
+.qa tr,.qa tr:nth-child(odd),.qa tr:nth-child(even){background:transparent!important}
+.qa th,.qa td{border:1px solid #4a4d52!important;padding:4px 6px;vertical-align:top;text-align:left;background:transparent!important}
+.qa th{background:#2e3035!important}
 .qa .txt{white-space:pre-wrap;word-break:break-word}
-.qa .gold{background:#c9f2c9}
-.qa .hitrow{background:#f1fbf1}
-.qa .cg{background:#9be59b;font-weight:600;border-radius:3px;padding:0 2px}
-.qa .cb{background:#ffd2a6;font-weight:600;border-radius:3px;padding:0 2px}
-.qa .cr{background:#ffb3b3;font-weight:600;border-radius:3px;padding:0 2px;text-decoration:underline wavy #c00}
-.qa .ans{white-space:pre-wrap;border-left:4px solid #6a9;padding:8px 12px;background:#fafafa;font-size:13.5px}
-.qa .muted{color:#666;font-size:12px}
-.qa .tag{display:inline-block;background:#e8e8ff;border-radius:3px;padding:1px 6px;margin-right:6px;font-size:12px}
+.qa tr.hitrow{background:#1f3324!important}
+.qa .gold{background:#2c5a34!important}
+.qa .cg{background:#9be59b!important;color:#111!important;font-weight:600;border-radius:3px;padding:0 2px}
+.qa .cb{background:#ffd2a6!important;color:#111!important;font-weight:600;border-radius:3px;padding:0 2px}
+.qa .cr{background:#ffb3b3!important;color:#111!important;font-weight:600;border-radius:3px;padding:0 2px;text-decoration:underline wavy #c00}
+.qa .ans{white-space:pre-wrap;border-left:4px solid #6a9;padding:8px 12px;background:#26282c!important;font-size:13.5px}
+.qa .muted{color:#9a9da3!important;font-size:12px}
+.qa .tag{display:inline-block;background:#3a3f6b!important;border-radius:3px;padding:1px 6px;margin-right:6px;font-size:12px}
 </style>"""
 
 
@@ -178,6 +181,55 @@ def answer_html(answer: str, gold: set[str], context_turns: set[str], timing: di
             f"prompt {timing['prompt_tokens']} tok · odpowiedź {timing['answer_tokens']} tok")
     return (f"{CSS}<div class='qa'><b>Odpowiedź</b> <span class='muted'>(zielone = cytowany zakres zawiera turę gold, "
             f"pomarańczowe = nie, czerwone = tury spoza kontekstu)</span><div class='ans'>{''.join(parts)}</div><p class='muted'>{info}</p></div>")
+
+
+def corrected_html(answer: str, corr: dict | None) -> str:
+    """Odpowiedź po korekcie językowej (language_check.correct) ze zmianami: przekreślone = usunięte, zielone = dodane."""
+    from .language_check import diff_html
+    if not corr:
+        return ""
+    style = ("<style>.qa del{background:#5a2a2a!important;color:#ffb3b3!important;text-decoration:line-through}"
+             ".qa ins{background:#244d2c!important;color:#b9f5c1!important;text-decoration:none}</style>")
+    t = f"{corr['seconds']:.1f} s"
+    if not corr["ok"]:
+        body, info = _e(answer), f"korekta odrzucona ({_e(corr.get('warning', ''))}) — pokazano oryginał · {t}"
+    elif not corr["changed"]:
+        body, info = _e(answer), f"bez zmian · {t}"
+    else:
+        body, info = diff_html(answer, corr["text"]), f"zmiany: przekreślone = usunięte, zielone = dodane · {t}"
+    return (f"{CSS}{style}<div class='qa'><b>Odpowiedź po korekcie językowej</b> <span class='muted'>({info})</span>"
+            f"<div class='ans'>{body}</div></div>")
+
+
+def summary_turns_html(summary: str, idx: SessionIndex, max_turns: int = 8) -> str:
+    """Tury, do których odwołuje się podsumowanie: każde cytowanie z tekstem tur (najwyżej max_turns na
+    cytowanie; dłuższe zakresy skrócone). Czerwone = tury, których nie ma w sesji (zmyślony numer)."""
+    cites = cited_turns(summary)
+    if not cites:
+        return f"{CSS}<div class='qa'><p class='muted'>Podsumowanie nie odwołuje się do tur.</p></div>"
+    order = list(idx.turns)
+    rows = []
+    for text, turns in cites:
+        known = sorted((t for t in turns if t in idx.turns), key=order.index)
+        missing = sorted(turns - set(known))
+        lines = []
+        for tid in known[:max_turns]:
+            t = idx.turns[tid]
+            role = {"therapist": "Therapist", "client": "Client"}.get((t.speaker_role or "").lower(), t.speaker_role)
+            lines.append(f"<div><span class='muted'>{tid}</span> <b>{_e(role)}:</b> {_e(t.text)}</div>")
+        if len(known) > max_turns:
+            lines.append(f"<div class='muted'>… i jeszcze {len(known) - max_turns} tur (do {known[-1]})</div>")
+        if missing:
+            lines.append(f"<div><span class='cr'>brak w sesji: {_e(', '.join(missing))}</span></div>")
+        rows.append(f"<tr><td><span class='{'cr' if missing else 'cg'}'>{_e(text)}</span><br>"
+                    f"<span class='muted'>{len(turns)} tur</span></td><td class='txt'>{''.join(lines)}</td></tr>")
+    widths = [len(t) for _, t in cites]
+    info = (f"odwołania: {len(cites)} · średnio {sum(widths) / len(widths):.1f} tur na odwołanie · "
+            f"najszersze: {max(widths)} tur · odwołania do nieistniejących tur: "
+            f"{sum(any(t not in idx.turns for t in ts) for _, ts in cites)}")
+    return (f"{CSS}<div class='qa'><b>Tury, do których odwołuje się podsumowanie</b> "
+            f"<span class='muted'>({info})</span><table><colgroup><col style='width:14%'><col></colgroup>"
+            f"<tr><th>odwołanie</th><th>tekst tur</th></tr>{''.join(rows)}</table></div>")
 
 
 # --- uruchomienie sesji -------------------------------------------------------------------

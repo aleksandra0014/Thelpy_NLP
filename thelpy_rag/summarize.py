@@ -63,10 +63,16 @@ SECTIONS = {
 }
 
 
+def is_polish(lang: str | None) -> bool:
+    return (lang or "").lower() in ("polish", "polski")
+
+
 def final_task(variant: str, lang: str | None) -> str:
     """Instrukcja finału dla wariantu z nagłówkami w danym języku (placeholdery {range}/{words} zostają)."""
-    headings, not_discussed = SECTIONS.get(lang or "English", SECTIONS["English"])
-    return (LENGTHS[variant]["task"].replace("<HEADINGS>", "\n".join(f"## {h}" for h in headings))
+    key = "Polish" if is_polish(lang) else (lang if lang in SECTIONS else "English")
+    headings, not_discussed = SECTIONS[key]
+    task = PL["lengths"][variant] if is_polish(lang) else LENGTHS[variant]["task"]
+    return (task.replace("<HEADINGS>", "\n".join(f"## {h}" for h in headings))
             .replace("<NOT_DISCUSSED>", not_discussed))
 
 
@@ -85,6 +91,35 @@ LENGTHS = {
         "task": ("Write a brief summary of the whole session in 3-5 sentences (at most {words} words), as plain "
                  "prose: no headings, no bullet points, no turn references. Say why the client came, the main "
                  "issue, the client's attitude, and the key outcome or next step."),
+    },
+}
+
+# Prompty po polsku (language="pl"): tłumaczenie 1:1 promptów angielskich powyżej (+ language_note),
+# używane zamiast nich; logika map-reduce bez zmian.
+PL = {
+    "system": ("Jesteś asystentem streszczającym transkrypcje sesji psychoterapeutycznych. "
+               "Korzystaj wyłącznie z informacji zawartych w przekazanym tekście; nie wymyślaj faktów i nie "
+               "interpretuj ponad to, co w nim jest. Odwołuj się do tur źródłowych w formacie [tury X–Y]. "
+               "Zawsze pisz po polsku, niezależnie od języka transkrypcji; w oryginalnym języku cytuj transkrypcję "
+               "tylko wtedy, gdy przytaczasz ją dosłownie."),
+    "map": ("Streść tę część sesji (tury {range}) w maksymalnie {words} słowach, w punktach. Uwzględnij: "
+            "(1) konkretne fakty, które przekazuje klient, (2) uczucia i postawy klienta, (3) co robi terapeuta — "
+            "pytania, odzwierciedlenia, podsumowania, sugestie, (4) wszystko, co ustalono lub zaplanowano. "
+            "Dodaj odwołania do tur."),
+    "reduce": ("Poniżej znajdują się chronologiczne streszczenia cząstkowe kolejnych części jednej sesji (tury {range}). "
+               "Połącz je w jedno spójne, chronologiczne streszczenie o długości maksymalnie {words} słów, bez powtórzeń, "
+               "zachowując fakty i uczucia klienta, interwencje terapeuty, ustalenia oraz odwołania do tur."),
+    "from_chunks": "Poniżej znajduje się transkrypcja sesji psychoterapeutycznej (tury {range}). ",
+    "from_summaries": "Poniżej znajdują się chronologiczne streszczenia cząstkowe jednej sesji psychoterapeutycznej (tury {range}). ",
+    "focus": "\nZwróć szczególną uwagę na: {focus}.",
+    "turns_label": "tury",
+    "lengths": {
+        "full": ("Napisz końcowe podsumowanie sesji w Markdownie, maksymalnie {words} słów, z następującymi sekcjami "
+                 "(użyj nagłówków dokładnie w tej postaci):\n<HEADINGS>\n"
+                 "Zachowaj odwołania do tur. Jeśli w sekcji nie ma informacji, napisz '<NOT_DISCUSSED>'"),
+        "brief": ("Napisz krótkie podsumowanie całej sesji w 3–5 zdaniach (maksymalnie {words} słów), zwykłą prozą: "
+                  "bez nagłówków, bez wypunktowań, bez odwołań do tur. Napisz, dlaczego klient przyszedł, jaki jest "
+                  "główny problem, jaka jest postawa klienta oraz jaki jest kluczowy wynik lub następny krok."),
     },
 }
 
@@ -176,9 +211,17 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
     t_start = time.perf_counter()
     tok = get_llm_tokenizer()
     fmt = formatter or format_context
-    focus_note = FOCUS_NOTE.format(focus=focus) if focus else ""
     lang = language_name(language)
-    system = system_prompt(SYSTEM_PROMPT, language) + (TRANSLATE_NOTE if lang and lang not in SECTIONS else "")
+    pl = is_polish(lang)
+    focus_note = (PL["focus"] if pl else FOCUS_NOTE).format(focus=focus) if focus else ""
+    if pl:
+        system = PL["system"]
+        map_task, reduce_task, from_chunks, from_summaries = PL["map"], PL["reduce"], PL["from_chunks"], PL["from_summaries"]
+        turns_label = PL["turns_label"]
+    else:
+        system = system_prompt(SYSTEM_PROMPT, language) + (TRANSLATE_NOTE if lang and lang not in SECTIONS else "")
+        map_task, reduce_task, from_chunks, from_summaries = MAP_TASK, REDUCE_TASK, FROM_CHUNKS, FROM_SUMMARIES
+        turns_label = "turns"
     tokens_per_word = TOKENS_PER_WORD if lang in (None, "English") else TOKENS_PER_WORD_OTHER
     part_tokens = int(MAX_WORDS * tokens_per_word * HARD_LIMIT_FACTOR) + 64   # maks. limit kroku map/reduce
     think_extra = config.LLM_THINK_RESERVE if think else 0
@@ -192,8 +235,8 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
 
     # budżet na tekst w jednym wywołaniu: okno - najdłuższa odpowiedź (finał albo map/reduce)
     # - prompt systemowy - najdłuższa instrukcja (po wszystkich wariantach finału)
-    final_tasks = [prefix + final_task(v, lang) for v in variants for prefix in (FROM_SUMMARIES, FROM_CHUNKS)]
-    longest_task = max((MAP_TASK, REDUCE_TASK, *final_tasks), key=lambda t: tok.count(t))
+    final_tasks = [prefix + final_task(v, lang) for v in variants for prefix in (from_summaries, from_chunks)]
+    longest_task = max((map_task, reduce_task, *final_tasks), key=lambda t: tok.count(t))
     overhead = (tok.count(system) + tok.count(longest_task + focus_note)
                 + TEMPLATE_OVERHEAD + PROMPT_MARGIN)
     budget = num_ctx - max(final_tokens, part_tokens) - think_extra - overhead
@@ -269,7 +312,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
     # 1. stuff: wszystko w jednym oknie
     if total <= budget:
         log("Tryb stuff: cała sesja mieści się w jednym wywołaniu")
-        return done("stuff", 0, finals(FROM_CHUNKS, items))
+        return done("stuff", 0, finals(from_chunks, items))
 
     # 2-3. map, potem reduce hierarchiczny
     level = 0
@@ -283,7 +326,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
             groups = [items[i:i + 2] for i in range(0, len(items), 2)]
         if level >= MAX_LEVELS:
             raise ValueError(f"Reduce nie zbiegł po {MAX_LEVELS} poziomach — zwiększ max_block_tokens")
-        task, name, ratio = (MAP_TASK, "map", MAP_RATIO) if level == 0 else (REDUCE_TASK, "reduce", REDUCE_RATIO)
+        task, name, ratio = (map_task, "map", MAP_RATIO) if level == 0 else (reduce_task, "reduce", REDUCE_RATIO)
         log(f"Poziom {level} ({name}): {len(items)} wejść -> {len(groups)} bloków "
             f"[{', '.join(str(len(g)) for g in groups)}]")
         new = []
@@ -293,8 +336,8 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
             rng = _range(g)
             steps.append({"level": level, "turn_range": rng, "n_inputs": len(g), "target_words": words,
                           "words": len(s.split()), "summary": s, **({"thinking": thinking} if thinking else {})})
-            new.append(item(f"[turns {rng}]\n{s}", g[0]["first"], g[-1]["last"]))
+            new.append(item(f"[{turns_label} {rng}]\n{s}", g[0]["first"], g[-1]["last"]))
         items, level = new, level + 1
 
     log(f"Finał: łączenie {len(items)} streszczeń (~{sum(it['tokens'] for it in items)} tok)")
-    return done("map_reduce", level, finals(FROM_SUMMARIES, items))
+    return done("map_reduce", level, finals(from_summaries, items))
