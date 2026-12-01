@@ -1,5 +1,7 @@
 # Thelpy_NLP
 
+Pełna instrukcja uruchomienia od zera: [docs/URUCHOMIENIE.md](docs/URUCHOMIENIE.md).
+
 ## Dane w DVC (Google Drive)
 
 Sesje (`data/uploads/`), zapis wgrań (`data/ingested/`), `data/keywords.yaml` i pliki `data/*.json` są w DVC.
