@@ -235,7 +235,7 @@ def summary_turns_html(summary: str, idx: SessionIndex, max_turns: int = 8) -> s
 # --- uruchomienie sesji -------------------------------------------------------------------
 def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print) -> dict:
     """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON."""
-    from ..generation.llm import generate
+    from ..generation.llm import format_context_turns, generate
     from ..generation.summarize import summarize
 
     out = {"setup": SETUP, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
@@ -244,13 +244,16 @@ def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "f
         hits, t = idx.search(q["question"])
         ctx = build_context(hits)
         t0 = time.perf_counter()
-        g = generate(q["question"], ctx, language=SETUP["language"])
+        g = generate(q["question"], ctx, formatter=format_context_turns, language=SETUP["language"])
         t["llm_s"] = time.perf_counter() - t0
         t["total_s"] = time.perf_counter() - t_all
         t.update(prompt_tokens=g["prompt_tokens"], answer_tokens=g["answer_tokens"])
+        # hits[].turn_ids i context = dokładnie to, co dostał LLM (metryki nie muszą odtwarzać chunkingu)
         out["questions"].append({"id": q["id"], "answer": g["answer"], "timing": t,
-                                 "hits": [{"chunk_index": h.payload["chunk_index"], "score": h.score, "ranks": h.ranks}
-                                          for h in hits]})
+                                 "hits": [{"chunk_index": h.payload["chunk_index"], "chunk_id": h.payload["chunk_id"],
+                                           "turn_ids": h.payload["turn_ids"], "score": h.score, "ranks": h.ranks}
+                                          for h in hits],
+                                 "context": format_context_turns(ctx)})
         log(f"{n}/{len(questions)} {q['id']}: LLM {t['llm_s']:.1f} s")
     chrono = sorted(idx.payloads, key=lambda p: p["chunk_index"])
     for length in summaries:

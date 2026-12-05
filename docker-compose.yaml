@@ -19,6 +19,16 @@ services:
     #       cpus: "8"
     #       memory: 24g
 
+  languagetool:                     # walidacja polszczyzny (metryka jezyk): http://localhost:8010/v2/check
+    image: erikvl87/languagetool:6.8     # tag 6.6 ma w obrazie Javę 11 i nie startuje
+    container_name: languagetool
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8010:8010"
+    environment:
+      Java_Xms: "512m"
+      Java_Xmx: "1g"
+
   backend:
     build:
       context: .

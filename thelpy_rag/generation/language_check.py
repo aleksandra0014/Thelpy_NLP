@@ -41,9 +41,9 @@ def clean(answer: str) -> str:
 # --- 1. reguły ------------------------------------------------------------------------------
 FOREIGN_SCRIPT_RE = re.compile(r"[Ѐ-ӿͰ-Ͽ぀-ヿ㐀-鿿가-힯؀-ۿ]+")
 EN_WORDS = {"the", "and", "of", "with", "which", "is", "are", "was", "this", "that", "for", "from", "by",
-            "session", "turns", "client", "therapist", "however", "characterized", "feeling", "feelings"}
+            "session", "turn", "turns", "client", "therapist", "however", "characterized", "feeling", "feelings"}
 CALQUES = {  # kalka -> sugestia
-    r"\badresow\w*": "zajmować się / odnosić się do",
+    r"\badres(?:ow|uj)\w*": "zajmować się / odnosić się do",
     r"\brobi sens\b": "ma sens",
     r"\bw terminach\b": "pod względem",
     r"\bwnieść wniosek\b|\bwniósł wniosek\b": "doszedł do wniosku",
@@ -127,13 +127,20 @@ def llm_check(answer: str, model: str = config.LLM_MODEL, url: str = config.OLLA
         out = json.loads(r["answer"])
     except json.JSONDecodeError:
         return {"ocena": None, "bledy": [], "odrzucone": [], "error": r["answer"][:300]}
-    hay = _norm(text)
-    ok, rejected = [], []
-    for e in out.get("bledy", []):
-        frag, fix = e.get("fragment", ""), e.get("poprawka", "")
-        (ok if frag and _norm(frag) in hay and _norm(frag) != _norm(fix) else rejected).append(e)
+    ok, rejected = filter_llm_errors(text, out.get("bledy", []))
     return {"ocena": out.get("ocena"), "bledy": ok, "odrzucone": rejected,
             "tokens": r["prompt_tokens"] + r["answer_tokens"]}
+
+
+def filter_llm_errors(text: str, errors: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(przyjęte, odrzucone): odrzucony jest błąd, którego fragmentu nie ma w tekście (halucynacja korektora)
+    albo którego poprawka jest identyczna z fragmentem."""
+    hay = _norm(text)
+    ok, rejected = [], []
+    for e in errors:
+        frag, fix = e.get("fragment", ""), e.get("poprawka", "")
+        (ok if frag and _norm(frag) in hay and _norm(frag) != _norm(fix) else rejected).append(e)
+    return ok, rejected
 
 
 def check(answer: str, model: str | None = config.LLM_MODEL, **kw) -> dict:

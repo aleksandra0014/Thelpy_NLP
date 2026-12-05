@@ -66,5 +66,6 @@ matplotlib
 sentence-transformers   # cross-enkoder do re-rankingu
 simplemma               # lematyzacja BM25 w qa_demo / bm25_eval
 pystempel               # analizatory BM25 w bm25_eval (stempel, morfeusz, spacy_sm/lg)
-morfeusz2
+morfeusz2               # + walidacja polszczyzny (metryka jezyk: nieistniejące słowa)
+lingua-language-detector  # metryka jezyk: wykrywanie fragmentów nie po polsku
 spacy                   # + python -m spacy download pl_core_news_sm / pl_core_news_lg
