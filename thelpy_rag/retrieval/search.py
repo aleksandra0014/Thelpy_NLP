@@ -6,9 +6,9 @@ from typing import Literal, Optional
 
 from qdrant_client import QdrantClient, models
 
-from . import config
-from .embeddings import OllamaEmbedder
-from .sparse import BM25Encoder
+from .. import config
+from ..embeddings.ollama import OllamaEmbedder
+from ..embeddings.sparse import BM25Encoder
 
 Mode = Literal["dense", "bm25", "hybrid"]
 

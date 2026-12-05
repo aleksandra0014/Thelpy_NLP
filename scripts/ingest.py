@@ -12,11 +12,11 @@ import argparse
 import statistics
 
 from thelpy_rag import config
-from thelpy_rag.chunking import chunk_session, get_tokenizer
-from thelpy_rag.embeddings import OllamaEmbedder
-from thelpy_rag.loader import iter_session_files, load_session
-from thelpy_rag.sparse import BM25Encoder
-from thelpy_rag.store import create_collection, delete_session, get_client, upsert_chunks
+from thelpy_rag.ingest.chunking import chunk_session, get_tokenizer
+from thelpy_rag.embeddings.ollama import OllamaEmbedder
+from thelpy_rag.ingest.loader import iter_session_files, load_session
+from thelpy_rag.embeddings.sparse import BM25Encoder
+from thelpy_rag.retrieval.store import create_collection, delete_session, get_client, upsert_chunks
 
 
 def main():

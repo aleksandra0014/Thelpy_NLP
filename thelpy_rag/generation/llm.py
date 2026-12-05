@@ -5,8 +5,8 @@ import warnings
 
 import requests
 
-from . import config
-from .chunking import get_llm_tokenizer
+from .. import config
+from ..ingest.chunking import get_llm_tokenizer
 
 SYSTEM_PROMPT = (
     "You are an assistant analysing psychotherapy session transcripts. "

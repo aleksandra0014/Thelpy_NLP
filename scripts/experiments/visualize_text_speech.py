@@ -15,15 +15,16 @@ Wymagania:
     ollama pull qwen3-embedding:0.6b-q8_0
 
 Użycie:
-    python visualize_csv_tsne.py dane.csv
-    python visualize_csv_tsne.py dane.csv --features arousal f0_mean silence_ratio
-    python visualize_csv_tsne.py dane.csv --offline      # plotly.js wbudowany w HTML
+    python scripts/experiments/visualize_text_speech.py dane.csv
+    python scripts/experiments/visualize_text_speech.py dane.csv --features arousal f0_mean silence_ratio
+    python scripts/experiments/visualize_text_speech.py dane.csv --offline      # plotly.js wbudowany w HTML
 """
 
 import argparse
 import html
 import sys
 import textwrap
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -185,7 +186,7 @@ def main():
     ap.add_argument("--perplexity", type=int, default=10, help="t-SNE (skrypt sam przytnie przy małej liczbie punktów)")
     ap.add_argument("--clip-pct", type=float, default=2.0, help="obcięcie skrajnych wartości na skali koloru")
     ap.add_argument("--offline", action="store_true", help="wbuduj plotly.js w HTML (większy plik, działa bez internetu)")
-    ap.add_argument("--out", default="csv_embeddings_tsne.html")
+    ap.add_argument("--out", default="results/visualizations/csv_embeddings_tsne.html")
     args = ap.parse_args()
 
     df = pd.read_csv(args.csv_path)
@@ -236,6 +237,7 @@ def main():
     }
 
     fig = build_figure(df, coords, features, args, (therapist, patient))
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     fig.write_html(args.out, include_plotlyjs=True if args.offline else "cdn")
     print(f"Zapisano: {args.out}")
 

@@ -16,12 +16,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import bm25_eval as B
-from . import config
+from .. import config
 from . import hybrid_eval as H
 from . import retrieval_eval as R
-from .chunking import chunk_session, get_llm_tokenizer, get_tokenizer
-from .embeddings import OllamaEmbedder
-from .search import Hit, build_context
+from ..ingest.chunking import chunk_session, get_llm_tokenizer, get_tokenizer
+from ..embeddings.ollama import OllamaEmbedder
+from ..retrieval.search import Hit, build_context
 
 SETUP = {"strategy": "turnbud512", "embedder": f"{config.EMBED_MODEL} (Ollama)", "analyzer": "simplemma",
          "rrf_k": 10, "w_bm25": 0.3, "prefetch": 50, "top_k": 5, "llm": config.LLM_MODEL,
@@ -185,7 +185,7 @@ def answer_html(answer: str, gold: set[str], context_turns: set[str], timing: di
 
 def corrected_html(answer: str, corr: dict | None) -> str:
     """Odpowiedź po korekcie językowej (language_check.correct) ze zmianami: przekreślone = usunięte, zielone = dodane."""
-    from .language_check import diff_html
+    from ..generation.language_check import diff_html
     if not corr:
         return ""
     style = ("<style>.qa del{background:#5a2a2a!important;color:#ffb3b3!important;text-decoration:line-through}"
@@ -235,8 +235,8 @@ def summary_turns_html(summary: str, idx: SessionIndex, max_turns: int = 8) -> s
 # --- uruchomienie sesji -------------------------------------------------------------------
 def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print) -> dict:
     """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON."""
-    from .llm import generate
-    from .summarize import summarize
+    from ..generation.llm import generate
+    from ..generation.summarize import summarize
 
     out = {"setup": SETUP, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
     for n, q in enumerate(questions, 1):

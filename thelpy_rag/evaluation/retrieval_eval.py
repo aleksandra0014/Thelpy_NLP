@@ -28,10 +28,10 @@ import numpy as np
 import pandas as pd
 import requests
 
-from . import config
-from .chunking import (chunk_session, get_llm_tokenizer, get_tokenizer, render_session, render_turn,
+from .. import config
+from ..ingest.chunking import (chunk_session, get_llm_tokenizer, get_tokenizer, render_session, render_turn,
                        turn_main_topics)
-from .loader import load_session
+from ..ingest.loader import load_session
 
 KS = (3, 5, 10, 20)
 TOK_BUDGETS = (512, 1024, 2048, 4096)
@@ -87,7 +87,7 @@ def chunker_parts(strategy: str) -> dict:
 
 def prompt_costs(chunks: list, session) -> list[int]:
     """Koszt każdego chunka w prompcie LLM-a: tokeny Qwena nagłówka (z linią rankingu) + tekstu + separatora."""
-    from .llm import fragment_header
+    from ..generation.llm import fragment_header
     tok = get_llm_tokenizer()
     sep = tok.count(FRAGMENT_SEP)
     out = []
@@ -180,7 +180,7 @@ def unload_ollama(model: str = config.LLM_MODEL) -> None:
 
 
 def _timer():
-    from .hf_embeddings import _sync
+    from ..embeddings.hf import _sync
     _sync()
     return time.perf_counter()
 
@@ -194,7 +194,7 @@ def run_grid(sessions: list[tuple[str, str]], strategies: list[str] | None = Non
     """sessions: [(plik_sesji.json, plik_benchmarku.json), ...].
     contextual_strategies: na których strategiach liczyć wariant contextual (domyślnie: bez overlapu).
     Zwraca (per_question, timings); przy out_dir zapisuje je razem z config.json."""
-    from .hf_embeddings import MODELS, HFEmbedder
+    from ..embeddings.hf import MODELS, HFEmbedder
 
     strategies = strategies or list(config.EVAL_STRATEGIES)
     embedders = embedders or list(MODELS)
@@ -222,7 +222,7 @@ def run_grid(sessions: list[tuple[str, str]], strategies: list[str] | None = Non
 
     # 2. contextual: konteksty LLM (przed załadowaniem embedderów — VRAM)
     if "contextual" in variants:
-        from .contextual import contextualize, session_summary
+        from ..ingest.contextual import contextualize, session_summary
         for d in data:
             base = next((s for s in ("turnbud512", "fixed512") if s in config.STRATEGIES), strategies[0])
             base_chunks = d["chunks"].get(base) or chunk_session(d["prep"]["session"], base, d["prep"]["turn_main"])
@@ -260,11 +260,11 @@ def run_grid(sessions: list[tuple[str, str]], strategies: list[str] | None = Non
                         D = emb.embed_documents([c.text for c in chunks])
                         embedded_tokens = sum(chunk_tokens)
                     elif late_window(var):
-                        from .late_chunking import late_chunk_embeddings
+                        from ..ingest.late_chunking import late_chunk_embeddings
                         D = late_chunk_embeddings(emb, prep["full_text"], chunks, window_tokens=late_window(var))
                         embedded_tokens = prep["total_tokens"]
                     elif var == "contextual":
-                        from .contextual import contextual_texts
+                        from ..ingest.contextual import contextual_texts
                         texts = contextual_texts(chunks, d["contexts"][st])
                         D = emb.embed_documents(texts)
                         embedded_tokens = sum(get_tokenizer().count(t) for t in texts)

@@ -36,10 +36,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config
+from .. import config
 from . import retrieval_eval as R
-from .chunking import chunk_session, render_turn
-from .sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE
+from ..ingest.chunking import chunk_session, render_turn
+from ..embeddings.sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE
 
 ANALYZERS = ["raw", "stop", "en_prod", "prefix5", "prefix6", "snowball", "stempel", "simplemma",
              "morfeusz", "morfeusz1", "spacy_sm", "spacy_lg"]

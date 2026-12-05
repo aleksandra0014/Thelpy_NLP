@@ -15,11 +15,11 @@ from pathlib import Path
 
 import requests
 
-from . import config
+from .. import config
 from .chunking import get_tokenizer, render_turn
-from .llm import chat, check_prompt_fits
-from .schema import Chunk, Session
-from .summarize import summarize
+from ..generation.llm import chat, check_prompt_fits
+from ..schema import Chunk, Session
+from ..generation.summarize import summarize
 
 CACHE_DIR = config.PROJECT_ROOT / "data" / "context_cache"
 

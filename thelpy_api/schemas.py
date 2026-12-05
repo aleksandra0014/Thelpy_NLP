@@ -29,7 +29,7 @@ class IngestRequest(BaseModel):
     """scripts/ingest.py — sesje jako ścieżki na serwerze i/lub JSON-y wprost w zapytaniu."""
     paths: list[str] = Field(default_factory=list, description="pliki .json lub katalogi na serwerze")
     sessions: list[dict[str, Any]] = Field(default_factory=list,
-                                           description="sesje w formacie thelpy_rag/loader.py")
+                                           description="sesje w formacie thelpy_rag/ingest/loader.py")
     strategies: list[str] = Field(default_factory=lambda: list(config.STRATEGIES), description=STRATEGY_HELP)
     dry_run: bool = Field(False, description="tylko statystyki chunków, bez zapisu")
     show: int = Field(0, ge=0, description="przy dry_run: zwróć N pierwszych chunków każdej strategii")

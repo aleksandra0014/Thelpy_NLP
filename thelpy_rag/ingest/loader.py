@@ -22,7 +22,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .schema import Session, Turn
+from ..schema import Session, Turn
 
 REQUIRED = ("session_id", "session_at", "turns")
 CLIENT_KEYS = ("client_id", "patient_id")   # wymagany jeden z nich

@@ -8,7 +8,8 @@ data
 logs
 qdrant_storage
 qdrant_snapshots
-tests_scripts
+tests
+scripts/experiments
 tests_topics
 *.xlsx
 *.html

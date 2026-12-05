@@ -17,11 +17,11 @@ Supports two transcript formats:
               time:    "timestamp", "start", "time" (optional)
 
 Usage examples:
-    python run_prompt.py --transcript sample_transcript.txt --task summary
+    python scripts/experiments/try_llm.py --transcript sample_transcript.txt --task summary
 
-    python run_prompt.py --transcript sample_transcript.json --task summary
+    python scripts/experiments/try_llm.py --transcript sample_transcript.json --task summary
 
-    python run_prompt.py \
+    python scripts/experiments/try_llm.py \
         --transcript sample_transcript.txt \
         --prompt "List all cognitive distortions visible in this conversation." \
         --model qwen3:8b \

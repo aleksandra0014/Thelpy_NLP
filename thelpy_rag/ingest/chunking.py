@@ -18,8 +18,8 @@ import re
 import warnings
 from functools import lru_cache
 
-from . import config
-from .schema import Chunk, Session, Turn
+from .. import config
+from ..schema import Chunk, Session, Turn
 
 ROLE_LABELS = {"therapist": "Therapist", "client": "Client", "patient": "Client"}
 

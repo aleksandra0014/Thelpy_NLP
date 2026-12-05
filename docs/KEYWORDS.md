@@ -1,6 +1,6 @@
 # Keywordy sesji: jak powstają
 
-Moduł [`thelpy_rag/keywords.py`](keywords.py), endpoint `POST /session-keywords`
+Moduł [`thelpy_rag/generation/keywords.py`](../thelpy_rag/generation/keywords.py), endpoint `POST /session-keywords`
 ([`thelpy_api/service.py`](../thelpy_api/service.py)), skrypt `scripts/session_keywords.py`.
 Nie ma tu LLM. Całość trwa kilka sekund. Wyjątkiem jest pierwsze użycie słownika, kiedy liczą się
 embeddingi haseł (ok. 30 s), a potem są brane z cache.

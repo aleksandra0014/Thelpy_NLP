@@ -21,9 +21,9 @@ import numpy as np
 import pandas as pd
 
 from . import bm25_eval as B
-from . import config
+from .. import config
 from . import retrieval_eval as R
-from .chunking import chunk_session
+from ..ingest.chunking import chunk_session
 
 KS_RRF = (1, 5, 10, 20, 40, 60, 100, 200)
 WEIGHTS = tuple(round(w, 1) for w in np.arange(0, 1.01, 0.1))
@@ -63,7 +63,7 @@ def compute_scores(sessions: list[tuple[str, str]], strategies: list[str], embed
                 idx = B.BM25Index([x[0] for x in a], [x[1] for x in a])
                 bm25[(sid, st, an_name)] = np.stack([idx.scores(t, p["k1"], p["b"], idx.real_avg) for t in q_terms])
         log(f"BM25 {sid}: gotowe")
-    from .hf_embeddings import HFEmbedder
+    from ..embeddings.hf import HFEmbedder
     for emb_name in embedders:
         emb = HFEmbedder(emb_name)
         emb.embed_documents(["rozgrzewka"] * 4)

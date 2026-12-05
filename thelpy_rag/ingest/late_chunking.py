@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .hf_embeddings import HFEmbedder
+from ..embeddings.hf import HFEmbedder
 
 
 def default_overlap(window_tokens: int) -> int:

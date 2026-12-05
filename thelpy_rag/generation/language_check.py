@@ -22,7 +22,7 @@ import json
 import re
 from pathlib import Path
 
-from . import config
+from .. import config
 from .llm import chat
 
 # --- czyszczenie ----------------------------------------------------------------------------

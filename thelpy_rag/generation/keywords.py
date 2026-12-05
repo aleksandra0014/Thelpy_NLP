@@ -21,8 +21,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import config
-from .sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE, get_stemmer
+from .. import config
+from ..embeddings.sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE, get_stemmer
 
 # wtrącenia rozmowy, które nie są keywordami (dokładane do stopwords przy wolnych frazach)
 FILLERS_EN = set("""

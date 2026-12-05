@@ -7,7 +7,7 @@ annomi_csv = root / "data" / "AnnoMI-simple.csv"  # only used by load_annomi, no
 out = root / "data" / "topic_cache"  # cached sentence embeddings (emb_<name>_<hash>.npy)
 annotated = root / "data" / "with_topics"  # session JSON files with "topics" added to every turn
 
-# ---------------------------------------------------------------- session JSON (format of thelpy_rag/loader.py)
+# ---------------------------------------------------------------- session JSON (format of thelpy_rag/ingest/loader.py)
 
 # speaker_role in the JSON -> role used by the topic model
 roles = {"therapist": "therapist", "client": "client", "patient": "client"}

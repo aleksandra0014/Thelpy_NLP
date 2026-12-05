@@ -11,13 +11,13 @@ Jak powstaje wynik: thelpy_rag/KEYWORDS.md.
 import argparse
 
 from thelpy_rag import config
-from thelpy_rag import keywords as kw
-from thelpy_rag.embeddings import OllamaEmbedder
-from thelpy_rag.loader import load_session
+from thelpy_rag.generation import keywords as kw
+from thelpy_rag.embeddings.ollama import OllamaEmbedder
+from thelpy_rag.ingest.loader import load_session
 from thelpy_rag.pipeline import ingest, resolve_strategy
-from thelpy_rag.search import build_filter
-from thelpy_rag.store import get_client
-from thelpy_rag.summarize import fetch_chunks
+from thelpy_rag.retrieval.search import build_filter
+from thelpy_rag.retrieval.store import get_client
+from thelpy_rag.generation.summarize import fetch_chunks
 
 
 def header(title: str) -> None:

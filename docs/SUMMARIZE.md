@@ -1,6 +1,6 @@
 # Podsumowanie sesji (map-reduce): jak to działa
 
-Opis modułu [`thelpy_rag/summarize.py`](summarize.py) oraz tego, jak korzystają z niego
+Opis modułu [`thelpy_rag/generation/summarize.py`](../thelpy_rag/generation/summarize.py) oraz tego, jak korzystają z niego
 `POST /summarize-session` ([`thelpy_api/service.py`](../thelpy_api/service.py)) i
 `scripts/summarize_session.py`.
 
@@ -476,7 +476,7 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 | `TOKENIZER_NAME` | BAAI/bge-m3 | tokeny przy chunkowaniu (model embeddingów) |
 | `LLM_TOKENIZER_NAME` | Qwen/Qwen3.5-4B | liczenie promptu i budżetów bloków (tokenizer modelu LLM; bge-m3 zaniża polski tekst ~1.27×) |
 
-**Stałe w kodzie** ([`summarize.py`](summarize.py)):
+**Stałe w kodzie** ([`summarize.py`](../thelpy_rag/generation/summarize.py)):
 
 | Stała | Wartość | Znaczenie |
 |---|---|---|

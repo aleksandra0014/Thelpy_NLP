@@ -11,12 +11,14 @@ from pathlib import Path
 
 from qdrant_client import models
 
-from thelpy_rag import llm, pipeline, store
+from thelpy_rag.generation import llm
+from thelpy_rag import pipeline
+from thelpy_rag.retrieval import store
 from thelpy_topics import topic_config as config
 from thelpy_topics.aggregate import aggregate_topics
 
 def turn_id(turn, index):
-    """Return the turn id the same way as thelpy_rag/loader.py does."""
+    """Return the turn id the same way as thelpy_rag/ingest/loader.py does."""
     return turn.get("turn_id") or f"T{index + 1:03d}"
 
 

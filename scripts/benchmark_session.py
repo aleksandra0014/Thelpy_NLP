@@ -20,10 +20,10 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from thelpy_rag import config
-from thelpy_rag.llm import generate
-from thelpy_rag.loader import to_seconds
-from thelpy_rag.search import Retriever, build_context, build_filter
-from thelpy_rag.store import get_client
+from thelpy_rag.generation.llm import generate
+from thelpy_rag.ingest.loader import to_seconds
+from thelpy_rag.retrieval.search import Retriever, build_context, build_filter
+from thelpy_rag.retrieval.store import get_client
 
 
 # --- evidence ------------------------------------------------------------------

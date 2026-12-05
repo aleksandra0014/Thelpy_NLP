@@ -5,8 +5,8 @@ import uuid
 
 from qdrant_client import QdrantClient, models
 
-from . import config
-from .schema import Chunk, Session
+from .. import config
+from ..schema import Chunk, Session
 
 # stała przestrzeń nazw -> ten sam chunk_id zawsze daje to samo ID punktu (idempotentny upsert)
 POINT_NAMESPACE = uuid.UUID("7b1f5c1e-3d2a-4c55-9a0e-5f1e2d3c4b5a")

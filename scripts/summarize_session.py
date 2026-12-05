@@ -17,12 +17,12 @@ import argparse
 import textwrap
 
 from thelpy_rag import config
-from thelpy_rag.embeddings import OllamaEmbedder
-from thelpy_rag.loader import load_session
+from thelpy_rag.embeddings.ollama import OllamaEmbedder
+from thelpy_rag.ingest.loader import load_session
 from thelpy_rag.pipeline import ingest, resolve_strategy
-from thelpy_rag.search import build_filter
-from thelpy_rag.store import get_client
-from thelpy_rag.summarize import fetch_chunks, summarize
+from thelpy_rag.retrieval.search import build_filter
+from thelpy_rag.retrieval.store import get_client
+from thelpy_rag.generation.summarize import fetch_chunks, summarize
 
 
 def header(title: str) -> None:

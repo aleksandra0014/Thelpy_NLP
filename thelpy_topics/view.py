@@ -25,7 +25,7 @@ topic_colors = {
 
 def qdrant_chunks(collection):
     """Return the payloads of all chunks of a Qdrant collection."""
-    from thelpy_rag.store import get_client
+    from thelpy_rag.retrieval.store import get_client
 
     client = get_client()
     payloads = []

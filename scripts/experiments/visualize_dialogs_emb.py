@@ -7,12 +7,12 @@ Wymagania:
     ollama pull qwen3-embedding:0.6b-q8_0
 
 Użycie:
-    python visualize_dialog_embeddings.py transcript.json
-    python visualize_dialog_embeddings.py transcript.json --color time
-    python visualize_dialog_embeddings.py transcript.json --min-words 3     # bez "Okay.", "Mm-hmm."
-    python visualize_dialog_embeddings.py transcript.json --nn 20           # najbliższe sąsiedzi wypowiedzi #20
+    python scripts/experiments/visualize_dialogs_emb.py transcript.json
+    python scripts/experiments/visualize_dialogs_emb.py transcript.json --color time
+    python scripts/experiments/visualize_dialogs_emb.py transcript.json --min-words 3     # bez "Okay.", "Mm-hmm."
+    python scripts/experiments/visualize_dialogs_emb.py transcript.json --nn 20           # najbliższe sąsiedzi wypowiedzi #20
 
-Wynik: dialog_embeddings.html (interaktywny - najedź na punkt, żeby zobaczyć tekst).
+Wynik: results/visualizations/dialog_embeddings.html (interaktywny - najedź na punkt, żeby zobaczyć tekst).
 """
 
 import argparse
@@ -20,6 +20,7 @@ import html
 import json
 import sys
 import textwrap
+from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
@@ -159,7 +160,7 @@ def main():
     ap.add_argument("--perplexity", type=int, default=10, help="t-SNE")
     ap.add_argument("--n-neighbors", type=int, default=8, help="UMAP")
     ap.add_argument("--nn", type=int, default=None, help="pokaż najbliższych sąsiadów wypowiedzi o tym numerze")
-    ap.add_argument("--out", default="dialog_embeddings.html")
+    ap.add_argument("--out", default="results/visualizations/dialog_embeddings.html")
     args = ap.parse_args()
 
     title, items = load_utterances(args.json_path, args.min_words)
@@ -179,6 +180,7 @@ def main():
     umap_xy = run_umap(X, args.n_neighbors)
 
     fig = make_figure(title, items, tsne_xy, umap_xy, args.color)
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     fig.write_html(args.out, include_plotlyjs="cdn")
     print(f"Zapisano: {args.out}")
 

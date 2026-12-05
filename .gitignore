@@ -9,3 +9,4 @@ data/data/uploads/
 data/
 .venv-eval/
 results/
+__pycache__/

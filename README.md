@@ -1,5 +1,23 @@
 # Thelpy_NLP
 
+## Struktura repo
+
+```
+thelpy_rag/            RAG: config.py, schema.py, pipeline.py (ingest + zapytanie)
+  ingest/              wczytanie sesji i chunking (loader, chunking, late_chunking, contextual)
+  embeddings/          ollama (dense), hf (modele HF do ewaluacji), sparse (BM25)
+  retrieval/           Qdrant (store) i wyszukiwanie dense/BM25/hybrid (search)
+  generation/          LLM: llm, summarize, keywords, language_check
+  evaluation/          ewaluacja retrievalu i QA (retrieval_eval, bm25_eval, hybrid_eval, qa_demo)
+thelpy_topics/         tematy tur i sesji
+thelpy_api/            serwer FastAPI
+scripts/               skrypty CLI (python -m scripts.<nazwa>)
+  experiments/         jednorazowe skrypty: próby LLM/embeddingów/Qdranta, wizualizacje
+tests/                 testy pytest (`pytest`)
+notebooks/             notebooki ewaluacji
+docs/                  opisy modułów
+```
+
 ## Serwer API (FastAPI)
 
 Opis wszystkich endpointów: [thelpy_api/README.md](thelpy_api/README.md).

@@ -16,16 +16,16 @@ from pathlib import Path
 from typing import Any
 
 from thelpy_rag import config
-from thelpy_rag import keywords as kw
-from thelpy_rag.chunking import chunk_session, get_tokenizer
-from thelpy_rag.embeddings import OllamaEmbedder
-from thelpy_rag.llm import generate
-from thelpy_rag.loader import iter_session_files, load_session, session_from_dict
+from thelpy_rag.generation import keywords as kw
+from thelpy_rag.ingest.chunking import chunk_session, get_tokenizer
+from thelpy_rag.embeddings.ollama import OllamaEmbedder
+from thelpy_rag.generation.llm import generate
+from thelpy_rag.ingest.loader import iter_session_files, load_session, session_from_dict
 from thelpy_rag.pipeline import resolve_strategy
-from thelpy_rag.search import Hit, Retriever, build_context, build_filter
-from thelpy_rag.sparse import BM25Encoder
-from thelpy_rag.store import create_collection, delete_session, get_client, upsert_chunks
-from thelpy_rag.summarize import fetch_chunks, summarize
+from thelpy_rag.retrieval.search import Hit, Retriever, build_context, build_filter
+from thelpy_rag.embeddings.sparse import BM25Encoder
+from thelpy_rag.retrieval.store import create_collection, delete_session, get_client, upsert_chunks
+from thelpy_rag.generation.summarize import fetch_chunks, summarize
 from thelpy_topics import integration, taxonomy
 
 from . import schemas

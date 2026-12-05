@@ -250,7 +250,7 @@ def upload_form(model: type) -> type:
     """Formularz multipart: pole `upload` (plik .json sesji) + wszystkie pola `model` poza file / session."""
     fields = {n: (f.annotation, f) for n, f in model.model_fields.items() if n not in ("file", "session")}
     return create_model(model.__name__.removesuffix("Request") + "Upload",
-                        upload=(UploadFile, Field(description="plik .json sesji (format thelpy_rag/loader.py)")),
+                        upload=(UploadFile, Field(description="plik .json sesji (format thelpy_rag/ingest/loader.py)")),
                         **fields)
 
 

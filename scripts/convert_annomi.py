@@ -4,7 +4,7 @@ Wejście (AnnoMI):
     {"transcript_id": 5, "video_title": ..., "topic": ..., "mi_quality": ...,
      "dialog": [{"timestamp": "00:25:24", "speaker": "therapist", "text": "..."}, ...]}
 
-Wyjście (thelpy_rag/loader.py):
+Wyjście (thelpy_rag/ingest/loader.py):
     {"session_id": 5, "session_at": ..., "patient_id": 2, "added_at": ..., "duration_seconds": 747.0,
      "turns": [{"turn_id": "T001", "speaker_id": "SPK0", "speaker_role": "therapist", "text": "...",
                 "start": "00:25:24", "end": "00:25:24", "audio_features": {... null ...}}, ...]}
@@ -24,7 +24,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from thelpy_rag.loader import session_from_dict, to_seconds
+from thelpy_rag.ingest.loader import session_from_dict, to_seconds
 
 SPEAKERS = {"therapist": "SPK0", "patient": "SPK1", "client": "SPK1"}
 AUDIO_FEATURES = ["f0_mean", "f0_var", "loudness_mean", "loudness_range", "alpha_ratio", "hammarberg",

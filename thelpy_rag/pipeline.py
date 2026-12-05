@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 from . import config
-from .chunking import chunk_session
-from .embeddings import OllamaEmbedder
-from .llm import answer
-from .loader import iter_session_files, load_session
-from .search import Retriever, build_context, build_filter
-from .sparse import BM25Encoder
-from .store import create_collection, delete_session, get_client, upsert_chunks
+from .ingest.chunking import chunk_session
+from .embeddings.ollama import OllamaEmbedder
+from .generation.llm import answer
+from .ingest.loader import iter_session_files, load_session
+from .retrieval.search import Retriever, build_context, build_filter
+from .embeddings.sparse import BM25Encoder
+from .retrieval.store import create_collection, delete_session, get_client, upsert_chunks
 
 
 def resolve_strategy(chunking: str, size: int | None = None, overlap: int = 0,

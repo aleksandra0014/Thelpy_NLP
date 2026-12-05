@@ -14,8 +14,8 @@ import time
 
 from qdrant_client import QdrantClient
 
-from . import config
-from .chunking import get_llm_tokenizer
+from .. import config
+from ..ingest.chunking import get_llm_tokenizer
 from .llm import TEMPLATE_OVERHEAD, chat, check_prompt_fits, format_context, language_name, system_prompt
 
 SEPARATOR = "\n\n---\n\n"

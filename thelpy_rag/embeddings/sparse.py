@@ -20,7 +20,7 @@ from collections import Counter
 import snowballstemmer
 from qdrant_client import models
 
-from . import config
+from .. import config
 
 TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 

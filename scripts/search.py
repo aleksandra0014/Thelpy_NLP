@@ -8,8 +8,8 @@ import argparse
 import textwrap
 
 from thelpy_rag import config
-from thelpy_rag.search import Retriever, build_filter
-from thelpy_rag.store import get_client
+from thelpy_rag.retrieval.search import Retriever, build_filter
+from thelpy_rag.retrieval.store import get_client
 
 
 def main():

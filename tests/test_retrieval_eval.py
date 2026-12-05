@@ -1,6 +1,6 @@
-"""Testy metryk i chunkingu do ewaluacji dense (pytest albo: python -m tests_scripts.test_retrieval_eval)."""
-from thelpy_rag.chunking import _pack, _split_even, topic_segments
-from thelpy_rag.retrieval_eval import score_question
+"""Testy metryk i chunkingu do ewaluacji dense (pytest albo: python -m tests.test_retrieval_eval)."""
+from thelpy_rag.ingest.chunking import _pack, _split_even, topic_segments
+from thelpy_rag.evaluation.retrieval_eval import score_question
 from thelpy_rag.schema import Turn
 
 

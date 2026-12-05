@@ -141,7 +141,7 @@ Każdy podtemat ma:
 
 ## 3. Etap A: anotacja sesji (raz na sesję)
 
-Plik: [annotate.py](annotate.py). Wejście: plik sesji w formacie `thelpy_rag/loader.py`.
+Plik: [annotate.py](annotate.py). Wejście: plik sesji w formacie `thelpy_rag/ingest/loader.py`.
 Wyjście: kopia w `data/with_topics/` z listą `topics` przy każdej wypowiedzi.
 
 ```mermaid

@@ -7,8 +7,8 @@
 import argparse
 
 from thelpy_rag import config
-from thelpy_rag.embeddings import OllamaEmbedder
-from thelpy_rag.store import create_collection, get_client
+from thelpy_rag.embeddings.ollama import OllamaEmbedder
+from thelpy_rag.retrieval.store import create_collection, get_client
 
 
 def main():

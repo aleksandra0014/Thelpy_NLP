@@ -26,7 +26,7 @@ i zwraca wynik jako JSON zamiast wypisywać go w terminalu.
 
 | Pojęcie | Znaczenie |
 |---|---|
-| **sesja** | jeden plik JSON z transkrypcją (`session_id`, `client_id`, `session_at`, `turns`); format w `thelpy_rag/loader.py` |
+| **sesja** | jeden plik JSON z transkrypcją (`session_id`, `client_id`, `session_at`, `turns`); format w `thelpy_rag/ingest/loader.py` |
 | **chunk** | fragment sesji zapisany w Qdrancie jako jeden punkt (tekst + wektory + metadane) |
 | **strategia** | sposób cięcia sesji na chunki. Gotowe: `fixed256`, `fixed256_ov64`, `fixed512`, `fixed512_ov128`, `turns4`, `turns8`. Można też podać własną: `turnsN[_ovM]` (okno N tur, M tur wspólnych) albo `fixedN[_ovM]` (N tokenów, M tokenów overlapu) |
 | **kolekcja** | jedna strategia = jedna kolekcja Qdranta o nazwie `thelpy_<strategia>`, np. `thelpy_turns8` |
@@ -369,7 +369,7 @@ curl -X POST localhost:8000/summarize-session -H 'Content-Type: application/json
 
 - `block_budget`: tokeny tekstu na jedno wywołanie (`LLM_NUM_CTX` minus limit odpowiedzi i prompt).
 - `levels`: liczba poziomów map/reduce przed końcowym wywołaniem (`0` = stuff).
-- Długość streszczeń cząstkowych zależy od wejścia: map ok. 20% tokenów bloku, reduce ok. 50%, w granicach 120–500 słów (`target_words`; `words` to faktyczna długość). Finał: `full` ok. 600 słów, `brief` 3–5 zdań. Kroki map są takie same w obu wariantach, więc czas jest podobny. Stałe są na górze `thelpy_rag/summarize.py` (`LENGTHS`).
+- Długość streszczeń cząstkowych zależy od wejścia: map ok. 20% tokenów bloku, reduce ok. 50%, w granicach 120–500 słów (`target_words`; `words` to faktyczna długość). Finał: `full` ok. 600 słów, `brief` 3–5 zdań. Kroki map są takie same w obu wariantach, więc czas jest podobny. Stałe są na górze `thelpy_rag/generation/summarize.py` (`LENGTHS`).
 - `prompt_tokens` / `answer_tokens`: sumy ze wszystkich wywołań (liczby Ollamy).
 - `warnings`: np. obcięta odpowiedź na limicie tokenów albo powtarzające się tury przy strategii z overlapem (`turnsN_ovM`).
 - Bez chunków (np. temat nie występuje w sesji): `summary: null` i wyjaśnienie w `detail`.
