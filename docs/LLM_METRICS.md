@@ -40,6 +40,7 @@ Pliki pakietu:
 | `metrics/fact_recall.py` | metryka FactRecall |
 | `metrics/refusal.py` | metryka poprawnej odmowy lub korekty przesłanki |
 | `metrics/answer_relevancy.py` | metryka answer relevancy (RAGAS) |
+| `relevancy_calibration.py` | skala answer relevancy: dno i sufit cosinusa bge-m3, test „pytania obok” (CLI `scripts/relevancy_calibration.py`) |
 | `metrics/cite_recall.py` | metryka CiteRecall: pokrycie faktów cytowaniami (regułowa, bez sędziego) |
 | `metrics/cite_out_ctx.py` | metryka CiteOutCtx: odsetek cytowań spoza kontekstu, czyli zmyślonych źródeł (regułowa) |
 | `polish.py` | walidatory polszczyzny (lingua, reguły, Morfeusz2, LanguageTool, korektor LLM) i scalanie błędów |
@@ -361,6 +362,47 @@ Odpowiedź z zastrzeżeniem, ale z konkretami („nie ma informacji o wieku, ale
 - **Bi-encoder, nie reranker:** porównujemy pytanie z pytaniem (czy to ta sama prośba innymi słowami). Reranker jest trenowany do oceny pary pytanie–fragment i zwraca słabo skalibrowane logity.
 - **Przypięty `bge-m3`** (stała `EMBED_MODEL`, zmienna env `RELEVANCY_EMBED_MODEL`), a nie `config.EMBED_MODEL`. Gdy zmienisz embedder w retrievalu, miara answer relevancy się nie zmieni, więc konfiguracje dalej da się porównać.
 - **Wąski zakres cosinusów:** cosinusy bge-m3 są ściśnięte. W próbnym przebiegu wyszło 0.56–0.99, a odpowiedzi na temat miały ok. 0.75–0.9. **Interpretuj różnice między konfiguracjami, nie poziom bezwzględny:** 0.75 nie znaczy „75% trafności”.
+
+### Kalibracja skali (`relevancy_calibration.py`)
+Cosinus bge-m3 nie ma naturalnej skali: przestrzeń embeddingów jest anizotropowa, więc nawet niezwiązane polskie pytania mają cos ≈ 0.5–0.6. Skalę wyznaczamy empirycznie, tym samym modelem i na pytaniach z benchmarków:
+
+| Grupa | Pary | Rola |
+|---|---|---|
+| `inna_sesja` | pytanie vs pytanie z innej sesji | zupełnie inny temat |
+| `ta_sama_sesja` | pytanie vs inne pytanie z tej samej sesji | **dno**: tak wygląda odpowiedź „na pytanie obok” |
+| `parafrazy` | pytanie vs 3 parafrazy od sędziego | **sufit**: wynik idealny |
+
+$$\mathrm{AR_{norm}} = \frac{\cos - \mathrm{med}(\text{ta\_sama\_sesja})}{\mathrm{med}(\text{parafrazy}) - \mathrm{med}(\text{ta\_sama\_sesja})}$$
+
+0 oznacza „jak inne pytanie z tej sesji”, 1 „jak parafraza”. Wynik nie jest przycinany, więc wartości < 0 i > 1 są możliwe. Odpowiedź wymijająca dostaje 0.
+
+```bash
+python -m scripts.relevancy_calibration --judge ollama --judge-model qwen3.5:4b \
+    --runs results/qa_demo_pl3 results/qa_demo_bielik      # --runs opcjonalnie
+```
+
+Skrypt zapisuje:
+- `data/relevancy_calibration.json`: dno, sufit, statystyki i wartości grup, parafrazy; z `--runs` także rozkład odpowiedzi i test „pytania obok”;
+- `results/relevancy_calibration.png`: rozkłady grup na wspólnej osi z liniami dna i sufitu.
+
+Metryka sama wczytuje plik (ścieżka: zmienna env `RELEVANCY_CALIBRATION`) i dodaje klucz `answer_relevancy_norm`, ale tylko wtedy, gdy kalibrację policzono tym samym modelem embeddingów. Bez pliku klucz ma wartość `None`.
+
+**Test „pytania obok”** (`neighbor_ranks`): pytania wygenerowane z odpowiedzi porównujemy z *każdym* pytaniem tej sesji. Ranga 1 oznacza, że własne pytanie jest najbliższe, czyli odpowiedź trzyma się pytania. Ranga > 1 oznacza, że odpowiedź bardziej pasuje do innego pytania (pole `najblizsze_cudze`). Odsetek rang 1 to czytelna liczba do pracy.
+
+Pierwszy przebieg (2 sesje, 42 pytania; parafrazy i ocena: qwen3.5:4b):
+
+| | mediana cos | AR_norm (mediana) | własne pytanie najbliższe |
+|---|---|---|---|
+| inne pytanie z innej sesji | 0.573 | | |
+| inne pytanie z tej sesji (dno) | 0.605 | 0 | |
+| parafraza (sufit) | 0.911 | 1 | |
+| odpowiedzi qwen3.5:4b (`qa_demo_pl3`) | 0.737 | 0.43 | 83% |
+| odpowiedzi bielik-4.5b (`qa_demo_bielik`) | 0.777 | 0.56 | 86% |
+
+Uwagi:
+- Dno ze zwykłych pytań to pary *pytanie–pytanie*. Metryka porównuje pytanie oryginalne z pytaniami *wygenerowanymi z odpowiedzi*, które bywają dłuższe i bardziej szczegółowe. Sufit jest więc dla odpowiedzi praktycznie nieosiągalny: AR_norm ≈ 0.5 to dobry wynik, a nie „połowa”.
+- Kilka parafraz ma niski cosinus (≈ 0.57–0.77): sędzia zmienił w nich treść. Mediana jest na nie odporna; do pracy warto je przejrzeć w `paraphrases`.
+- Kalibracja zależy od sędziego piszącego parafrazy (pole `judge`). Porównując konfiguracje, używaj jednego pliku kalibracji.
 
 ### Przykład (próbny przebieg, sędzia qwen3.5:4b, tylko ilustracja)
 Pytanie 003 Q03: „W jaki sposób i z jakiego powodu terapeuta odwołał środową sesję?”. Wygenerowane pytania:

@@ -10,7 +10,9 @@ jak w RAGAS (flaga noncommittal). Tylko 5 typów z odpowiedzią — poprawną od
 
 Embeddingi: bi-encoder bge-m3 przypięty na sztywno (nie config.EMBED_MODEL), żeby zmiana embeddera
 w retrievalu nie zmieniała miary. Cosinusy bge-m3 są ściśnięte w wąskim zakresie: porównuj różnice między
-konfiguracjami, nie poziom bezwzględny.
+konfiguracjami, nie poziom bezwzględny. Skalę daje kalibracja (scripts/relevancy_calibration.py):
+gdy jest plik data/relevancy_calibration.json dla tego modelu, dochodzi klucz answer_relevancy_norm
+(0 = jak inne pytanie z tej sesji, 1 = jak parafraza pytania; wymijająca = 0).
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import os
 import numpy as np
 
 from ..base import Metric, register
+from ..relevancy_calibration import load_calibration, normalize
 from .fact_recall import ANSWER_TYPES
 from .refusal import rule_hit
 
@@ -55,10 +58,13 @@ class AnswerRelevancy(Metric):
     name = "answer_relevancy"
     needs_judge = True
     types = ANSWER_TYPES
-    score_keys = ("answer_relevancy", "cos_mean", "wymijajaca", "wymijajaca_regula")
+    score_keys = ("answer_relevancy", "answer_relevancy_norm", "cos_mean", "wymijajaca", "wymijajaca_regula")
 
-    def __init__(self, embedder=None):
+    def __init__(self, embedder=None, calibration: dict | None = None):
         self.embedder = embedder   # None = OllamaEmbedder(bge-m3) przy pierwszym użyciu
+        # None = plik kalibracji (tylko gdy policzony tym samym modelem embeddingów); brak = norm None
+        self.calibration = calibration if calibration is not None else \
+            load_calibration(embed_model=getattr(embedder, "model", EMBED_MODEL))
 
     def _embed(self, texts: list[str]) -> list:
         if self.embedder is None:
@@ -78,8 +84,10 @@ class AnswerRelevancy(Metric):
             gen_scored = [{"pytanie": q, "cos": round(cosine(v, vecs[0]), 4)} for q, v in zip(gen, vecs[1:])]
             cos_mean = float(np.mean([g["cos"] for g in gen_scored]))
         score = 0.0 if evasive else cos_mean
+        norm = normalize(cos_mean, self.calibration)
+        norm = 0.0 if evasive and norm is not None else norm
 
-        return {"answer_relevancy": score, "cos_mean": cos_mean, "wymijajaca": float(evasive),
+        return {"answer_relevancy": score, "answer_relevancy_norm": norm, "cos_mean": cos_mean, "wymijajaca": float(evasive),
                 "wymijajaca_regula": float(rule), "pytania_gen": gen_scored,
                 "embed_model": getattr(self.embedder, "model", EMBED_MODEL),
                 "judgments": [{"metric": self.name, "qid": item.qid, "type": item.type, "item_id": item.qid,

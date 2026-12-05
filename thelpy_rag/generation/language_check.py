@@ -40,8 +40,8 @@ def clean(answer: str) -> str:
 
 # --- 1. reguły ------------------------------------------------------------------------------
 FOREIGN_SCRIPT_RE = re.compile(r"[Ѐ-ӿͰ-Ͽ぀-ヿ㐀-鿿가-힯؀-ۿ]+")
-EN_WORDS = {"the", "and", "of", "with", "which", "is", "are", "was", "this", "that", "for", "from", "by",
-            "session", "turn", "turns", "client", "therapist", "however", "characterized", "feeling", "feelings"}
+EN_WORDS = {"the", "and", "of", "with", "which", "is", "are",  "this", "that", "for", "from",
+            "session", "turn", "turns", "client", "therapist", "however", "characterized", "feeling", "feelings", "therapy"}
 CALQUES = {  # kalka -> sugestia
     r"\badres(?:ow|uj)\w*": "zajmować się / odnosić się do",
     r"\brobi sens\b": "ma sens",

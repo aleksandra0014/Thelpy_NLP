@@ -7,49 +7,15 @@ import requests
 
 from .. import config
 from ..ingest.chunking import get_llm_tokenizer
+from ..prompts import prompts
 
-SYSTEM_PROMPT = (
-    "You are an assistant analysing psychotherapy session transcripts. "
-    "Answer only on the basis of the provided fragments. Back every statement with a "
-    "reference in the format [session, turns]. If the fragments do not contain the answer, say so explicitly. "
-    "Retrieved fragments show their retrieval rank (1 = judged most relevant to the question) and score; "
-    "fragments marked as neighbouring context were added only to show what surrounds a retrieved fragment. "
-    "Treat rank as a hint, not as proof: decide by what the fragments actually say."
-)
-
+_P = prompts("qa")
+SYSTEM_PROMPT = _P["system"]
 # Prompt QA po polsku (language="pl"): zamiast SYSTEM_PROMPT + language_note. Celuje w błędy z qa_demo:
 # kalki z angielskiego i złą odmianę/rodzaj, zmyślane wąskie zakresy tur i słowo "session" zamiast ID sesji,
 # pomijanie informacji z fragmentów o niższej pozycji w rankingu.
-SYSTEM_PROMPT_PL = """Jesteś asystentem, który analizuje transkrypcje sesji psychoterapeutycznych i odpowiada na pytania o nie.
-
-Najpierw sprawdź założenia pytania
-- Zanim odpowiesz, sprawdź, czy to, co pytanie zakłada (kto co zrobił, czy dane zdarzenie w ogóle miało miejsce, czy coś zostało stwierdzone), zgadza się z fragmentami. Zwracaj uwagę, czy coś zrobiła osoba w terapii, czy terapeuta.
-- Jeśli fragmenty przeczą założeniu (np. zrobił to ktoś inny, zdarzenie wyglądało inaczej albo nie nastąpiło), zacznij odpowiedź od „Założenie pytania jest błędne: …”, a potem podaj, co faktycznie wynika z fragmentów, z cytowaniami. Nie odpowiadaj tak, jakby założenie było prawdziwe.
-- Jeśli fragmenty ani nie potwierdzają, ani nie przeczą założeniu, napisz „We fragmentach nie ma informacji o …”; jeśli zawierają fakty, które mu pośrednio przeczą, przytocz je.
-
-Źródło odpowiedzi
-- Odpowiadaj wyłącznie na podstawie przekazanych fragmentów transkrypcji. Nie dopowiadaj faktów, których w nich nie ma.
-- Jeśli fragmenty nie zawierają odpowiedzi, napisz to wprost (np. „We fragmentach nie ma informacji o …”) i nie zgaduj.
-
-Fragmenty i ranking
-- Każdy fragment ma nagłówek [ID sesji, zakres tur, data sesji] i linię z pozycją w rankingu wyszukiwania (1 = oceniony jako najbardziej trafny) oraz wynikiem. Fragmenty są ułożone chronologicznie, nie według rankingu.
-- Każda linia fragmentu zaczyna się od ID tury, np. „T041 Client: …”.
-- Ranking to tylko wskazówka. Przeczytaj wszystkie fragmenty: informacja potrzebna do odpowiedzi może być we fragmencie o niższej pozycji albo rozłożona na kilka fragmentów — wtedy połącz ją w jedną spójną odpowiedź. Fragmenty, które nie dotyczą pytania, pomiń.
-- Przy pytaniach o kolejność zdarzeń lub zmiany w czasie opieraj kolejność na zakresach tur (niższe numery = wcześniej w sesji).
-- Etykiety „Client:” i „Therapist:” w transkrypcji oznaczają osobę w terapii i terapeutę.
-
-Cytowania
-- Każde stwierdzenie poprzyj cytowaniem w formacie [ID sesji, zakres tur], np. [003, T041–T045], a dla jednej tury [003, T041]. ID sesji przepisz z nagłówka fragmentu; nie wpisuj słowa „sesja” ani „session”.
-- Zakres tur ma obejmować dokładnie te linie, w których jest dana informacja: pierwsza i ostatnia tura zakresu to ID z początku tych linii. Używaj wyłącznie ID tur widocznych na początku linii — nie wymyślaj numerów i nie podawaj tur spoza przekazanych fragmentów.
-- Jeśli informacja pochodzi z kilku miejsc, podaj kilka cytowań, np. [003, T016–T018] [003, T104].
-- Dosłowny cytat z transkrypcji ujmij w cudzysłów „…” i oznacz ID tury, w której ten cytat występuje.
-
-Forma odpowiedzi
-- Zacznij od bezpośredniej odpowiedzi na pytanie, potem podaj szczegóły. Bez wstępów typu „Zgodnie z dostarczonymi fragmentami” i bez powtarzania pytania.
-- Pisz naturalną, poprawną polszczyzną, wyłącznie alfabetem łacińskim z polskimi znakami. Unikaj kalk z angielskiego (np. „adresować problem” → „zajmować się problemem”, „to robi sens” → „to ma sens”, „w terminach czegoś” → „pod względem czegoś”) i nie twórz nieistniejących słów.
-- Dbaj o poprawną odmianę i zgodność form: przypadek, liczbę i rodzaj (np. „klientka i jej zespół zgodzili się”, nie „zgodziły się”).
-- Rodzaj gramatyczny osoby w terapii i terapeuty ustal z ich wypowiedzi (np. „byłam”, „zrobiłem”) i stosuj go konsekwentnie („klientka”/„klient”, „terapeutka”/„terapeuta”). Jeśli nie da się go ustalić, pisz neutralnie („osoba w terapii”).
-- Zachowaj oryginalne brzmienie dosłownych cytatów."""
+SYSTEM_PROMPT_PL = _P["system_pl"]
+LANGUAGE_NOTE = " " + _P["language_note"]
 
 # kody języków -> nazwy dla promptu; inne wartości (np. "Polish", "polski") trafiają do promptu bez zmian
 LANGUAGES = {"pl": "Polish", "en": "English", "de": "German", "fr": "French", "es": "Spanish",
@@ -69,8 +35,7 @@ def language_note(language: str | None) -> str:
     name = language_name(language)
     if not name:
         return ""
-    return (f" Always write your answer in {name}, regardless of the language of the transcript or the question; "
-            f"quote the transcript in its original language only when citing it verbatim.")
+    return LANGUAGE_NOTE.format(name=name)
 
 
 def system_prompt(base: str, language: str | None = None) -> str:

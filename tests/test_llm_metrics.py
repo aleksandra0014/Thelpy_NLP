@@ -385,3 +385,56 @@ def test_language_pilot_regressions():
     assert [i["typ"] for i in r["przy_cytowaniu"]] == ["skladnia"]   # „W klientka” to artefakt usunięcia cytowania
     r2 = analyze("Klientka mówi. 1. T220–T222 T300.", None, {"lingua"}, lingua=FakeLingua())
     assert r2["errors"] == []
+
+
+# --- kalibracja answer relevancy -----------------------------------------------------------------
+class CalEmbedder:
+    """Tekst -> wektor z tabeli; nieznane teksty -> [0, 0, 1]."""
+    model = "bge-m3"
+    VECS = {"A1": [1, 0, 0], "A2": [0.8, 0.6, 0], "B1": [0, 1, 0], "pA1": [1, 0, 0], "pA2": [0.8, 0.6, 0],
+            "pB1": [0, 1, 0]}
+
+    def embed_documents(self, texts):
+        return [self.VECS.get(t, [0, 0, 1]) for t in texts]
+
+
+class ParaJudge:
+    name = "fake:para"
+
+    def ask(self, prompt, schema, system=None):
+        q = prompt.split("Pytanie: ")[1].strip()
+        return {"parafrazy": [f"p{q}"] * 3}
+
+
+def test_relevancy_calibration_floor_ceiling_and_normalize():
+    from thelpy_rag.evaluation.llm_metrics import relevancy_calibration as RC
+    qs = [{"session": "001", "qid": "Q1", "type": "t", "question": "A1"},
+          {"session": "001", "qid": "Q2", "type": "t", "question": "A2"},
+          {"session": "002", "qid": "Q1", "type": "t", "question": "B1"}]
+    cal = RC.calibrate(qs, ParaJudge(), CalEmbedder(), log=lambda *_: None)
+    assert cal["values"]["ta_sama_sesja"] == [0.8]               # A1·A2
+    assert sorted(cal["values"]["inna_sesja"]) == [0.0, 0.6]     # A1·B1, A2·B1
+    assert cal["floor"] == 0.8 and cal["ceiling"] == 1.0         # parafrazy identyczne -> cos 1
+    assert abs(RC.normalize(0.9, cal) - 0.5) < 1e-9
+    assert RC.normalize(None, cal) is None and RC.normalize(0.9, None) is None
+
+
+def test_relevancy_neighbor_rank():
+    from thelpy_rag.evaluation.llm_metrics import relevancy_calibration as RC
+    qs = [{"session": "001", "qid": "Q1", "type": "t", "question": "A1"},
+          {"session": "001", "qid": "Q2", "type": "t", "question": "B1"}]
+    entries = [{"session": "001", "qid": "Q1", "judge": "j", "cos_mean": 1.0, "wymijajaca": 0.0, "pytania_gen": ["A1"]},
+               {"session": "001", "qid": "Q2", "judge": "j", "cos_mean": 0.0, "wymijajaca": 0.0, "pytania_gen": ["A1"]}]
+    r = RC.neighbor_ranks(entries, qs, CalEmbedder())
+    assert r[0]["ranga"] == 1 and r[1]["ranga"] == 2 and r[1]["najblizsze_cudze"] == "Q1"
+
+
+def test_answer_relevancy_norm_with_calibration():
+    from thelpy_rag.evaluation.llm_metrics.metrics.answer_relevancy import AnswerRelevancy
+    m = AnswerRelevancy(embedder=FakeEmbedder(), calibration={"floor": 0.5, "ceiling": 1.0})
+    items = [QAItem("003", "Q01", "fakt_lokalny", "q", [], "a a a"),
+             QAItem("003", "Q02", "relacje", "q", [], "a b nie ma informacji")]
+    res = run(items, [m], FakeJudge(), log=lambda *_: None)
+    assert res["per_question"]["Q01"]["answer_relevancy"]["answer_relevancy_norm"] == 1.0
+    assert res["per_question"]["Q02"]["answer_relevancy"]["answer_relevancy_norm"] == 0.0   # wymijająca
+    assert AnswerRelevancy(embedder=FakeEmbedder()).calibration is None   # inny model niż w pliku
