@@ -33,6 +33,11 @@ class JudgeError(RuntimeError):
     pass
 
 
+class JudgeTruncated(JudgeError):
+    """Odpowiedź ucięta na limicie tokenów (zwykle zapętlenie przy wymuszonym JSON-ie). Przy temperature 0
+    ponowienie da to samo, więc nie ponawiamy."""
+
+
 class Judge(ABC):
     backend: str
 
@@ -79,6 +84,8 @@ class Judge(ABC):
             self._last_call = time.monotonic()
             try:
                 return self._call(prompt, schema, system)
+            except JudgeTruncated:
+                raise
             except (requests.RequestException, json.JSONDecodeError, KeyError, JudgeError) as e:
                 err = e
                 status = getattr(getattr(e, "response", None), "status_code", None)
@@ -107,9 +114,10 @@ def retry_delay(message: str) -> float | None:
 class OllamaJudge(Judge):
     backend = "ollama"
 
-    def __init__(self, model=None, url: str = config.OLLAMA_URL, num_ctx: int = 8192, **kw):
+    def __init__(self, model=None, url: str = config.OLLAMA_URL, num_ctx: int | None = None, **kw):
         super().__init__(model, **kw)
-        self.url, self.num_ctx = url.rstrip("/"), num_ctx
+        self.url = url.rstrip("/")
+        self.num_ctx = num_ctx or config.JUDGE_OLLAMA_NUM_CTX
 
     def _call(self, prompt, schema, system):
         messages = ([{"role": "system", "content": system}] if system else []) + \
@@ -118,7 +126,12 @@ class OllamaJudge(Judge):
             "model": self.model, "messages": messages, "stream": False, "format": schema, "think": False,
             "options": {"temperature": 0, "num_ctx": self.num_ctx}})
         r.raise_for_status()
-        return json.loads(r.json()["message"]["content"])
+        body = r.json()
+        if body.get("done_reason") == "length":
+            raise JudgeTruncated(f"{self.name}: odpowiedź ucięta na limicie tokenów (num_ctx={self.num_ctx}, "
+                                 f"prompt: {body.get('prompt_eval_count')}, wygenerowano: {body.get('eval_count')}); "
+                                 "model się zapętlił albo kontekst jest za mały (JUDGE_OLLAMA_NUM_CTX)")
+        return json.loads(body["message"]["content"])
 
 
 class GeminiJudge(Judge):

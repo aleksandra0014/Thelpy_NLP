@@ -30,6 +30,8 @@ LLM_NUM_CTX = int(_env("LLM_NUM_CTX", "8192"))          # okno kontekstu Ollamy 
 LLM_TEMPERATURE = float(_env("LLM_TEMPERATURE", "0.2"))
 LLM_ANSWER_RESERVE = int(_env("LLM_ANSWER_RESERVE", "1024"))  # tokeny zostawione na odpowiedź
 LLM_THINK_RESERVE = int(_env("LLM_THINK_RESERVE", "2048"))    # dodatkowe tokeny na rozumowanie przy think=true
+# sędzia LLM w metrykach (llm_metrics): okno kontekstu Ollamy; prompt faithfulness ~4300 tokenów + oceny
+JUDGE_OLLAMA_NUM_CTX = int(_env("JUDGE_OLLAMA_NUM_CTX", "8192"))
 
 TOKENIZER_NAME = _env("TOKENIZER_NAME", "BAAI/bge-m3")             # chunkowanie (tokeny modelu embeddingów)
 # liczenie promptu LLM-a: tokenizer TEGO modelu (Qwen tnie polski i cyfry drobniej niż bge-m3 — ~1.27×)

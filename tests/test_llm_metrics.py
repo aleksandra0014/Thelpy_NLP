@@ -116,6 +116,29 @@ def test_judge_cache(tmp_path):
     assert Counting.n == 1 and j.cache_hits == 1
 
 
+def test_judge_truncated_is_not_retried(tmp_path):
+    import pytest
+    from unittest.mock import MagicMock, patch
+    from thelpy_rag.evaluation.llm_metrics.judge import JudgeTruncated, OllamaJudge
+    resp = MagicMock()
+    resp.json.return_value = {"done_reason": "length", "message": {"content": '{"oceny": [{"nr": 1'},
+                              "prompt_eval_count": 4314, "eval_count": 3878}
+    j = OllamaJudge("m", cache_dir=tmp_path)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    with patch("thelpy_rag.evaluation.llm_metrics.judge.requests.post", return_value=resp) as post, \
+            patch("thelpy_rag.evaluation.llm_metrics.judge.time.sleep") as sleep:
+        with pytest.raises(JudgeTruncated):
+            j.ask("p", schema)
+    assert post.call_count == 1 and not sleep.called
+
+
+def test_faithfulness_verify_schema_fixes_list_length():
+    from thelpy_rag.evaluation.llm_metrics.metrics.faithfulness import VERIFY_SCHEMA, verify_schema
+    oceny = verify_schema(7)["properties"]["oceny"]
+    assert oceny["minItems"] == oceny["maxItems"] == 7
+    assert "maxItems" not in VERIFY_SCHEMA["properties"]["oceny"]   # stała bazowa nietknięta
+
+
 def test_context_is_read_from_results_without_session(tmp_path):
     import json
     from thelpy_rag.evaluation.llm_metrics import load_items

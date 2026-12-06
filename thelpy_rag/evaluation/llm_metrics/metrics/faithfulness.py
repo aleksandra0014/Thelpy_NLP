@@ -65,10 +65,17 @@ VERIFY_SCHEMA = {"type": "object",
                  "properties": {"oceny": {"type": "array", "items": {
                      "type": "object",
                      "properties": {"nr": {"type": "integer"},
-                                    "uzasadnienie": {"type": "string"},
+                                    "uzasadnienie": {"type": "string", "maxLength": 300},
                                     "ocena": {"type": "string", "enum": list(LABELS)}},
                      "required": ["nr", "uzasadnienie", "ocena"]}}},
                  "required": ["oceny"]}
+
+
+def verify_schema(n: int) -> dict:
+    """VERIFY_SCHEMA z listą ocen o długości dokładnie n: sędzia (constrained decoding) musi zamknąć JSON
+    po n ocenach, więc nie zapętli się na dopisywaniu kolejnych aż do końca okna kontekstu."""
+    oceny = {**VERIFY_SCHEMA["properties"]["oceny"], "minItems": n, "maxItems": n}
+    return {**VERIFY_SCHEMA, "properties": {"oceny": oceny}}
 
 
 def align(claims: list[str], verdicts: list[dict]) -> list[dict]:
@@ -100,7 +107,7 @@ class Faithfulness(Metric):
         rated = []
         if claims:
             listing = "\n".join(f"{i}. {c}" for i, c in enumerate(claims, 1))
-            ver = judge.ask(VERIFY_PROMPT.format(context=item.context_text, claims=listing), VERIFY_SCHEMA, SYSTEM)
+            ver = judge.ask(VERIFY_PROMPT.format(context=item.context_text, claims=listing), verify_schema(len(claims)), SYSTEM)
             rated = align(claims, ver["oceny"])
         scored = [c for c in rated if c["ocena"] in LABELS]
         labels = [c["ocena"] for c in scored]

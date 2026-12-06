@@ -147,6 +147,7 @@ Embeddingi nie są tu liczone, więc ten krok nie wymaga Ollamy. `@lru_cache` sp
 | `DEFAULT_MODELS["gemini"]` | `JUDGE_GEMINI_MODEL` | `gemini-3.5-flash` |
 | `DEFAULT_MODELS["ollama"]` | `JUDGE_OLLAMA_MODEL` | `gemma3:12b` |
 | `DEFAULT_RPM["gemini"]` | `JUDGE_GEMINI_RPM` | `5` (0 = bez limitu) |
+| `config.JUDGE_OLLAMA_NUM_CTX` | `JUDGE_OLLAMA_NUM_CTX` (także w `.env`) | `8192` |
 
 Klucz Gemini pochodzi z `GEMINI_API_KEY` (albo `GOOGLE_API_KEY`).
 
@@ -187,7 +188,9 @@ Wysyła `POST /api/chat` z:
 - `format: schema`: Ollama wymusza JSON zgodny ze schematem (constrained decoding);
 - `think: False`: bez trybu rozumowania;
 - `temperature: 0`: powtarzalne oceny;
-- `num_ctx: 8192`.
+- `num_ctx: 8192` (zmienna `JUDGE_OLLAMA_NUM_CTX`).
+
+Gdy Ollama zwraca `done_reason: "length"` (odpowiedź ucięta na końcu okna kontekstu, zwykle zapętlenie przy wymuszonym JSON-ie), sędzia od razu rzuca `JudgeTruncated` i nie ponawia: przy `temperature 0` każda próba dałaby to samo.
 
 Odpowiedź siedzi w `message.content` jako tekst JSON, który trzeba sparsować.
 
@@ -535,6 +538,8 @@ Metryka z sędzią, dla **wszystkich typów pytań** (także `brak_danych` i `bl
 2. **Weryfikacja** (`VERIFY_PROMPT`): cała ponumerowana lista twierdzeń naraz wobec `item.context_text`; dla każdego `{nr, uzasadnienie, ocena}`.
 
 `align()` przypisuje oceny do twierdzeń po numerze `nr`, a gdy numeru brak lub jest zły, po kolejności. Twierdzenie bez oceny (sędzia zwrócił krótszą listę) dostaje `ocena: None`, nie wchodzi do wyniku i jest liczone w `bez_oceny`.
+
+Schemat weryfikacji ma listę ocen o długości dokładnie równej liczbie twierdzeń (`verify_schema(n)`: `minItems = maxItems = n`), a uzasadnienie do 300 znaków. Bez tego sędzia potrafił dopisywać oceny aż do końca okna kontekstu (zaobserwowane na qwen3.5:9b, 003 Q04).
 
 ### Przypadki brzegowe
 - **Odpowiedź bez twierdzeń** (czysta odmowa „we fragmentach nie ma informacji”): `faithfulness = None` (nie wchodzi do średniej), flagi = 0 (odpowiedź bez problemu, ale liczy się do mianownika „wszystkie odpowiedzi”). Dlatego `n_faithfulness` bywa mniejsze niż `n_hallucination`.
