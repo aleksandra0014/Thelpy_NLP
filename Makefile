@@ -1,6 +1,8 @@
-# Thelpy — skróty do docker compose (qdrant + backend) i lokalnego serwera.
+# Thelpy — skróty do docker compose (qdrant, ollama, languagetool, backend) i lokalnego serwera.
 #   make            lista komend
+#   make up         pierwsze uruchomienie: wszystkie usługi; potem raz: make models (pobranie modeli do Ollamy)
 #   make rebuild    po zmianie kodu: przebuduj obraz backendu, podmień kontener i pokaż logi
+#                   (podnosi też qdrant i ollama, ale NIE languagetool: do metryk języka make languagetool)
 #
 # Kod (thelpy_rag, thelpy_api, ...) jest kopiowany do obrazu przy budowaniu, więc po zmianie kodu
 # sam restart nie wystarczy — potrzebny jest rebuild. Restart wystarcza po zmianie .env.
@@ -11,12 +13,12 @@ PORT    ?= 8000
 PY      ?= .venv/bin/python
 
 .DEFAULT_GOAL := help
-.PHONY: help up down build rebuild restart logs logs-qdrant logs-all ps health shell dev
+.PHONY: help up down build rebuild restart logs logs-qdrant logs-all ps health models languagetool shell dev
 
 help:  ## lista komend
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
-up:  ## uruchom qdrant + backend w tle (zbuduje obraz, jeśli go nie ma)
+up:  ## uruchom wszystko w tle: qdrant, ollama, languagetool, backend (zbuduje obraz, jeśli go nie ma)
 	$(COMPOSE) up -d
 
 down:  ## zatrzymaj i usuń kontenery (dane w qdrant_storage/ i data/ zostają)
@@ -47,6 +49,17 @@ ps:  ## stan kontenerów
 
 health:  ## czy API, Qdrant i Ollama odpowiadają
 	@curl -fsS localhost:$(PORT)/health && echo || echo "API nie odpowiada na porcie $(PORT)"
+
+models:  ## pobierz do kontenera ollama modele: embeddingi, generator i sędzia (raz; zostają w wolumenie)
+	$(COMPOSE) up -d ollama
+	$(COMPOSE) exec ollama ollama pull bge-m3
+	$(COMPOSE) exec ollama ollama pull qwen3.5:4b
+	$(COMPOSE) exec ollama ollama pull gemma3:12b
+	$(COMPOSE) exec ollama ollama list
+
+languagetool:  ## uruchom LanguageTool (potrzebny tylko do metryk języka, port 8010)
+	$(COMPOSE) up -d languagetool
+	@echo "LanguageTool startuje (Java, ok. 20 s): curl -s 'localhost:8010/v2/check?language=pl-PL&text=test'"
 
 shell:  ## powłoka w kontenerze backendu
 	$(COMPOSE) exec $(BACKEND) bash

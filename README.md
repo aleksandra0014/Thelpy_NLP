@@ -3,7 +3,8 @@
 ## Struktura repo
 
 ```
-thelpy_rag/            RAG: config.py, schema.py, pipeline.py (ingest + zapytanie)
+thelpy_rag/            RAG: schema.py, pipeline.py (ingest + zapytanie), prompts.py
+  config/              ustawienia (__init__.py, czyta .env) i prompty LLM (prompts.yaml)
   ingest/              wczytanie sesji i chunking (loader, chunking, late_chunking, contextual)
   embeddings/          ollama (dense), hf (modele HF do ewaluacji), sparse (BM25)
   retrieval/           Qdrant (store) i wyszukiwanie dense/BM25/hybrid (search)

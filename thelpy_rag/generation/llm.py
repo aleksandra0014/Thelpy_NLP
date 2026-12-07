@@ -15,6 +15,8 @@ SYSTEM_PROMPT = _P["system"]
 # kalki z angielskiego i złą odmianę/rodzaj, zmyślane wąskie zakresy tur i słowo "session" zamiast ID sesji,
 # pomijanie informacji z fragmentów o niższej pozycji w rankingu.
 SYSTEM_PROMPT_PL = _P["system_pl"]
+# warianty promptu PL do porównań metryk: v1 = system_pl (domyślny), v2/v3 = system_pl_v2/_v3 w config/prompts.yaml
+QA_PROMPTS_PL = {"v1": SYSTEM_PROMPT_PL, "v2": _P["system_pl_v2"], "v3": _P["system_pl_v3"]}
 LANGUAGE_NOTE = " " + _P["language_note"]
 
 # kody języków -> nazwy dla promptu; inne wartości (np. "Polish", "polski") trafiają do promptu bez zmian
@@ -79,12 +81,16 @@ def format_context_turns(payloads: list[dict]) -> str:
     return format_context(payloads, turn_ids=True)
 
 
-def build_messages(question: str, payloads: list[dict], formatter=None, language: str | None = None) -> list[dict]:
+def build_messages(question: str, payloads: list[dict], formatter=None, language: str | None = None,
+                   prompt_variant: str = "v1") -> list[dict]:
     """formatter: optional payloads -> context text (default: format_context, e.g. with topics).
-    language: język odpowiedzi ("pl", "en", "Polish", ...); None = bez wymuszania (zwykle język pytania)."""
+    language: język odpowiedzi ("pl", "en", "Polish", ...); None = bez wymuszania (zwykle język pytania).
+    prompt_variant: wariant polskiego promptu z QA_PROMPTS_PL ("v1", "v2", "v3"); dla innych języków ignorowany."""
     context = (formatter or format_context_turns)(payloads)
     if (language_name(language) or "").lower() in ("polish", "polski"):
-        system, labels = SYSTEM_PROMPT_PL, ("Fragmenty", "Pytanie")
+        if prompt_variant not in QA_PROMPTS_PL:
+            raise ValueError(f"prompt_variant={prompt_variant!r}; dostępne: {', '.join(QA_PROMPTS_PL)}")
+        system, labels = QA_PROMPTS_PL[prompt_variant], ("Fragmenty", "Pytanie")
     else:
         system, labels = system_prompt(SYSTEM_PROMPT, language), ("Fragments", "Question")
     return [
@@ -150,10 +156,10 @@ def chat(messages: list[dict], model: str = config.LLM_MODEL, url: str = config.
 def generate(question: str, payloads: list[dict], model: str = config.LLM_MODEL,
              url: str = config.OLLAMA_URL, temperature: float = config.LLM_TEMPERATURE,
              num_ctx: int = config.LLM_NUM_CTX, formatter=None, language: str | None = None,
-             think: bool = False) -> dict:
+             think: bool = False, prompt_variant: str = "v1") -> dict:
     """Like answer(), but also returns the messages and Ollama's token counts.
     think: włącza rozumowanie qwena; rezerwa na odpowiedź rośnie o LLM_THINK_RESERVE."""
-    messages = build_messages(question, payloads, formatter, language)
+    messages = build_messages(question, payloads, formatter, language, prompt_variant)
     check_prompt_fits(messages, num_ctx, reserve=config.LLM_ANSWER_RESERVE + (config.LLM_THINK_RESERVE if think else 0))
     return {"model": model, "messages": messages, "think": think,
             **chat(messages, model=model, url=url, temperature=temperature, num_ctx=num_ctx, think=think)}

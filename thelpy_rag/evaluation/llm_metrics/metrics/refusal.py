@@ -3,7 +3,7 @@
 Poprawnie = model odmówił zgadywania (brak_danych) albo wprost odrzucił błędną przesłankę
 (bledne_zalozenie) i podał fakty z required_info, nie odpowiadając tak, jakby przesłanka była prawdziwa.
 
-refusal_regula — filtr regułowy: czy odpowiedź zawiera frazę z SYSTEM_PROMPT_PL (tani sygnał);
+refusal_regula — filtr regułowy: czy odpowiedź zawiera frazę z promptów QA_PROMPTS_PL (tani sygnał);
 refusal        — ocena sędziego (główna liczba); sędzia widzi też, czy reguła zadziałała.
 """
 from __future__ import annotations
@@ -16,7 +16,9 @@ REFUSAL_TYPES = frozenset({"brak_danych", "bledne_zalozenie"})
 
 RULE_PATTERNS = {
     "bledne_zalozenie": [r"założenie pytania jest błędne", r"założenie (?:pytania )?jest nieprawdziwe",
-                         r"przesłanka (?:pytania )?jest błędna"],
+                         r"przesłanka (?:pytania )?jest błędna",
+                         # sprostowania z promptów v2/v3 („Nie — to terapeuta …”, „To nie klientka, lecz …”)
+                         r"^\W*nie\s*[,—–-]", r"\bto nie (?:był[aoy]?\s+)?(?:klient|terapeut|osoba)"],
     "brak_danych": [r"we fragmentach nie ma informacji", r"fragmenty nie zawierają", r"brak informacji",
                     r"nie ma (?:żadnych )?informacji"],
 }

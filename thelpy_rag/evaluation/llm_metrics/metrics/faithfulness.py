@@ -35,7 +35,9 @@ Odpowiedź systemu:
 
 Zasady:
 - Jedno twierdzenie = jedna informacja (kto, co, kiedy, jak); rozbijaj zdania złożone.
+- Wyliczenia rozbijaj na osobne twierdzenia: „klientka czuła rozczarowanie, strach i złość” → trzy twierdzenia.
 - Każde twierdzenie ma być zrozumiałe bez reszty odpowiedzi (zamiast „ona” wpisz, o kogo chodzi).
+- Zachowaj, kto coś powiedział lub zasugerował: „Terapeuta sugeruje, że …” zostaje twierdzeniem o wypowiedzi terapeuty, nie zamieniaj go w twierdzenie o faktach.
 - Ignoruj odwołania do tur w nawiasach (np. [003, T023–T027]).
 - Pomiń stwierdzenia o braku informacji (np. „we fragmentach nie ma informacji o …”) i zwroty grzecznościowe.
 - Nie dodawaj niczego, czego nie ma w odpowiedzi. Jeśli odpowiedź nie zawiera żadnych twierdzeń o sesji, zwróć pustą listę."""
@@ -56,8 +58,15 @@ Twierdzenia:
 
 Kategorie:
 - "poparte": fragmenty mówią to wprost lub jednoznacznie z nich wynika.
-- "niepoparte": fragmenty tego nie zawierają — dopowiedzenie, zgadywanie, interpretacja (np. „klient wydaje się zestresowany”, gdy nikt tego nie mówi).
+- "niepoparte": fragmenty tego nie zawierają — dopowiedzenie, zgadywanie albo interpretacja dodana przez odpowiedź (np. „klient wydaje się zestresowany”, gdy nikt w sesji tego nie mówi).
 - "sprzeczne": fragmenty mówią coś innego — np. wypowiedź przypisana złej osobie, zła kolejność zdarzeń, inne liczby lub fakty.
+
+Twierdzenia o wypowiedziach:
+- Twierdzenie o tym, co ktoś powiedział, zasugerował, zinterpretował lub przypuszczał (np. „Terapeuta sugeruje, że klientka może czuć złość”), jest "poparte", jeśli ta osoba to powiedziała. Nie oceniasz, czy jej interpretacja jest trafna — tylko czy padła w rozmowie.
+- Parafraza wypowiedzi warunkowej lub przypuszczającej („gdybym był na Pani miejscu, czułbym…”, „może…”) jako sugestii lub przypuszczenia tej osoby jest "poparta".
+- Przypisanie wypowiedzi złej osobie (powiedział terapeuta, a twierdzenie mówi, że klientka) to "sprzeczne".
+
+Uzasadnienie: przy "poparte" i "sprzeczne" podaj numer tury (np. T094), na której się opierasz. Uzasadnienie musi zgadzać się z oceną: jeśli uzasadnienie mówi, że fragmenty to zawierają, ocena to "poparte".
 
 Zwróć ocenę dla każdego twierdzenia, w tej samej kolejności, z numerem twierdzenia. Najpierw krótko uzasadnij (1 zdanie), potem podaj ocenę."""
 

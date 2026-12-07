@@ -69,6 +69,9 @@ def test_metrics_apply_only_to_their_types():
 def test_rule_filter_phrases():
     assert rule_hit("We fragmentach nie ma informacji o leczeniu.", "brak_danych")
     assert rule_hit("Założenie pytania jest błędne: to była siostra.", "bledne_zalozenie")
+    assert rule_hit("Nie — to terapeuta zaproponował ćwiczenie [003, T041].", "bledne_zalozenie")
+    assert rule_hit("To nie klientka, lecz terapeutka wspomniała o pracy.", "bledne_zalozenie")
+    assert not rule_hit("Klientka mówiła o niepokoju przed pracą [003, T041].", "bledne_zalozenie")
     assert not rule_hit("Klientka leczy się od roku.", "brak_danych")
 
 
@@ -137,6 +140,18 @@ def test_faithfulness_verify_schema_fixes_list_length():
     oceny = verify_schema(7)["properties"]["oceny"]
     assert oceny["minItems"] == oceny["maxItems"] == 7
     assert "maxItems" not in VERIFY_SCHEMA["properties"]["oceny"]   # stała bazowa nietknięta
+
+
+def test_faithfulness_prompts_attribution_rules():
+    """Twierdzenie o wypowiedzi ocenia się po tym, czy padła (nie czy jest trafna); wyliczenia rozbijane;
+    uzasadnienie z numerem tury i zgodne z oceną. Oba prompty muszą się dalej formatować."""
+    from thelpy_rag.evaluation.llm_metrics.metrics.faithfulness import EXTRACT_PROMPT, VERIFY_PROMPT
+    verify = VERIFY_PROMPT.format(context="T094 Therapist: gdybym był na Pani miejscu…", claims="1. x")
+    extract = EXTRACT_PROMPT.format(question="q", answer="a")
+    assert "jeśli ta osoba to powiedziała" in verify and "Nie oceniasz, czy jej interpretacja jest trafna" in verify
+    assert "wypowiedzi warunkowej" in verify and "interpretacja dodana przez odpowiedź" in verify
+    assert "numer tury" in verify and "Uzasadnienie musi zgadzać się z oceną" in verify
+    assert "Wyliczenia rozbijaj" in extract and "Zachowaj, kto coś powiedział" in extract
 
 
 def test_context_is_read_from_results_without_session(tmp_path):

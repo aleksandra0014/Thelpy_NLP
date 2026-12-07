@@ -25,7 +25,7 @@ from ..retrieval.search import Hit, build_context
 
 SETUP = {"strategy": "turnbud512", "embedder": f"{config.EMBED_MODEL} (Ollama)", "analyzer": "simplemma",
          "rrf_k": 10, "w_bm25": 0.3, "prefetch": 50, "top_k": 5, "llm": config.LLM_MODEL,
-         "num_ctx": config.LLM_NUM_CTX, "language": "pl"}
+         "num_ctx": config.LLM_NUM_CTX, "language": "pl", "qa_prompt": "v1"}
 
 
 @dataclass
@@ -233,18 +233,21 @@ def summary_turns_html(summary: str, idx: SessionIndex, max_turns: int = 8) -> s
 
 
 # --- uruchomienie sesji -------------------------------------------------------------------
-def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print) -> dict:
-    """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON."""
+def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print,
+                qa_prompt: str = SETUP["qa_prompt"]) -> dict:
+    """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON.
+    qa_prompt: wariant polskiego promptu QA ("v1", "v2", "v3" — config/prompts.yaml); zapisywany w setup."""
     from ..generation.llm import format_context_turns, generate
     from ..generation.summarize import summarize
 
-    out = {"setup": SETUP, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
+    out = {"setup": {**SETUP, "qa_prompt": qa_prompt}, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
     for n, q in enumerate(questions, 1):
         t_all = time.perf_counter()
         hits, t = idx.search(q["question"])
         ctx = build_context(hits)
         t0 = time.perf_counter()
-        g = generate(q["question"], ctx, formatter=format_context_turns, language=SETUP["language"])
+        g = generate(q["question"], ctx, formatter=format_context_turns, language=SETUP["language"],
+                     prompt_variant=qa_prompt)
         t["llm_s"] = time.perf_counter() - t0
         t["total_s"] = time.perf_counter() - t_all
         t.update(prompt_tokens=g["prompt_tokens"], answer_tokens=g["answer_tokens"])

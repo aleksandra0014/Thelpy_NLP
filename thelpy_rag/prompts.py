@@ -1,4 +1,4 @@
-"""Prompty LLM z thelpy_rag/prompts.yaml (jedno miejsce na wszystkie teksty promptów RAG)."""
+"""Prompty LLM z thelpy_rag/config/prompts.yaml (jedno miejsce na wszystkie teksty promptów RAG)."""
 from __future__ import annotations
 
 from functools import cache
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-PROMPTS_PATH = Path(__file__).with_name("prompts.yaml")
+PROMPTS_PATH = Path(__file__).parent / "config" / "prompts.yaml"
 
 
 @cache

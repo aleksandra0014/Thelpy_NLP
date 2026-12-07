@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
+  --accent: #3b5bdb; --good: #2b8a3e; --good-bg: #e6f4ea; --mid: #b26a00; --mid-bg: #fff3dc;
+  --bad: #c92a2a; --bad-bg: #fdeaea; --na: #9aa1ae; --na-bg: #f0f1f4; --hl: #ffe08a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+header .sp { flex: 1; }
+button, select, input[type=search] { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; color: var(--ink); }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.layout { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - var(--hh, 54px)); }
+nav { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; max-height: calc(100vh - var(--hh, 54px)); position: sticky; top: var(--hh, 54px); }
+nav .q { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+nav .q:hover { background: #f1f3f8; }
+nav .q.sel { background: #e8edff; box-shadow: inset 3px 0 0 var(--accent); }
+nav .q .t { font-size: 12px; color: var(--muted); }
+nav .q .qt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dots { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.pill { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g { background: var(--good-bg); color: var(--good); } .m { background: var(--mid-bg); color: var(--mid); }
+.b { background: var(--bad-bg); color: var(--bad); } .n { background: var(--na-bg); color: var(--na); }
+.st { float: right; font-size: 12px; }
+main { padding: 16px 24px 80px; max-width: 1200px; min-width: 0; }
+.card { overflow-x: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card h3 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.qhead { font-size: 18px; font-weight: 600; margin: 4px 0 2px; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.answer { white-space: normal; line-height: 1.6; }
+.answer .ln { min-height: 1.2em; }
+mark.err { background: var(--hl); border-bottom: 2px solid var(--bad); cursor: help; padding: 0 1px; border-radius: 2px; }
+mark.err.sel { outline: 2px solid var(--bad); }
+.tchip { font-family: var(--mono); font-size: 12px; padding: 0 4px; border-radius: 4px; cursor: pointer; background: #e7ecff; color: var(--accent); border: 1px solid transparent; }
+.tchip.ev { border-color: var(--good); }
+.tchip.out { background: var(--bad-bg); color: var(--bad); text-decoration: line-through; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kv { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.kv b { font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--na-bg); border-radius: 3px; width: 120px; display: inline-block; vertical-align: middle; }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+details summary { cursor: pointer; color: var(--muted); }
+.ctx { font-family: var(--mono); font-size: 12px; max-height: 420px; overflow: auto; background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.ctx div { padding: 1px 4px; border-radius: 3px; }
+.ctx .ev { background: var(--good-bg); }
+.ctx .cit { box-shadow: inset 3px 0 0 var(--accent); }
+.ctx .hdr { color: var(--muted); margin-top: 6px; }
+.judge { font-size: 11px; color: var(--muted); font-weight: normal; }
+.agree { margin-left: auto; font-size: 12px; font-weight: normal; }
+.agree button { padding: 0 8px; font-size: 12px; }
+.agree button.on.ok { background: var(--good); border-color: var(--good); }
+.agree button.on.no { background: var(--bad); border-color: var(--bad); }
+textarea { width: 100%; min-height: 60px; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+#turnpop { position: fixed; right: 16px; bottom: 16px; width: 460px; max-height: 50vh; overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.15); padding: 10px 12px; display: none; z-index: 10; }
+#turnpop .tr { padding: 4px 6px; border-radius: 4px; font-size: 13px; }
+#turnpop .tr.cur { background: #e8edff; }
+#turnpop .who { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.cmp { display: grid; gap: 12px; }
+.claim { padding: 4px 8px; border-left: 3px solid var(--na); margin: 4px 0; background: #fafbfc; }
+.claim.poparte { border-color: var(--good); } .claim.niepoparte { border-color: var(--mid); } .claim.sprzeczne { border-color: var(--bad); }
+pre { white-space: pre-wrap; font-size: 12px; background: #fafbfc; padding: 8px; border-radius: 6px; border: 1px solid var(--line); }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="seg" id="runs"></span>
+  <button id="cmpBtn" title="Odpowiedzi wszystkich przebiegów obok siebie">Porównaj przebiegi</button>
+  <button id="sumBtn">Podsumowanie</button>
+  <span class="sp"></span>
+  <select id="fType"><option value="">wszystkie typy</option></select>
+  <select id="fStatus">
+    <option value="">każdy status</option><option value="none">nieocenione</option>
+    <option value="ok">OK</option><option value="problem">problem</option><option value="unsure">niepewne</option>
+  </select>
+  <input type="search" id="fText" placeholder="szukaj…">
+  <button id="exportBtn" title="Pobierz oceny i notatki jako JSON">Eksport ocen</button>
+  <span class="small muted"><span class="kbd">j</span>/<span class="kbd">k</span> nawigacja</span>
+</header>
+<div class="layout">
+  <nav id="list"></nav>
+  <main id="main"></main>
+</div>
+<div id="turnpop"></div>
+
+<noscript><p style="padding:20px">Raport wymaga JavaScriptu: otwórz plik w zwykłej przeglądarce (Chrome, Edge, Firefox).</p></noscript>
+<script>
+window.addEventListener("error", e => { const d = document.createElement("pre");
+  d.style.cssText = "margin:16px;padding:12px;background:#fdeaea;color:#c92a2a;white-space:pre-wrap";
+  d.textContent = "Błąd raportu: " + e.message + " (linia " + e.lineno + ")"; document.body.prepend(d); });
+</script>
+<script>
+const DATA = /*__DATA__*/null;
+const AREA_LABEL = {jezyk_odpowiedzi: "język odpowiedzi", obce_i_kalki: "obce i kalki", nieistniejace_slowa: "nieistniejące słowa",
+  odmiana_skladnia: "odmiana, składnia", ortografia_interpunkcja: "ortografia, interpunkcja"};
+// metryka -> [klucz wyniku, etykieta, czy wyżej = lepiej]
+const KEY = {
+  fact_recall: ["fact_recall", "FR", true], faithfulness: ["faithfulness", "Faith", true],
+  answer_relevancy: ["answer_relevancy_norm", "AR", true], refusal: ["refusal", "Odm", true],
+  cite_recall: ["cite_recall_fakty", "CitR", true], cite_out_ctx: ["cite_out_ctx", "CitOut", false],
+  jezyk: ["bledy", "Jęz", false],
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = (v, d = 3) => v == null ? "–" : (typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(d)) : String(v));
+
+let runIdx = 0, qIdx = 0, compare = false, showSummary = false;
+const run = () => DATA.runs[runIdx];
+
+// ---------- oceny ręczne (localStorage) ----------
+const LS = `thelpy-report:${DATA.session_id}`;
+// localStorage bywa niedostępny (podgląd w VS Code, file:// z blokadą danych stron): wtedy oceny tylko w pamięci karty
+const store = (() => { try { const k = "__t"; localStorage.setItem(k, k); localStorage.removeItem(k); return localStorage; }
+  catch (e) { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
+let notes = {}; try { notes = JSON.parse(store.getItem(LS) || "{}"); } catch (e) { notes = {}; }
+const nkey = (r, qid) => `${r}|${qid}`;
+const getN = (r, qid) => notes[nkey(r, qid)] || {status: null, note: "", agree: {}};
+function setN(r, qid, patch) { notes[nkey(r, qid)] = {...getN(r, qid), ...patch}; store.setItem(LS, JSON.stringify(notes)); }
+
+// ---------- kolory i skróty ----------
+function tone(v, higherBetter, metric) {
+  if (v == null) return "n";
+  if (metric === "jezyk") return v === 0 ? "g" : v <= 2 ? "m" : "b";
+  const x = higherBetter ? v : 1 - v;
+  return x >= 0.8 ? "g" : x >= 0.5 ? "m" : "b";
+}
+function primary(m) {
+  const k = KEY[m.metric];
+  if (!k) return null;
+  let v = m.result[k[0]];
+  if (m.metric === "answer_relevancy" && v == null) v = m.result.answer_relevancy;
+  return {v, label: k[1], cls: tone(v, k[2], m.metric)};
+}
+function retrievalPills(q) {
+  const r = q.retrieval; if (!r) return "";
+  return `<span class="pill ${tone(r.mrr, true)}" title="MRR@${r.k}: 1 / pozycja pierwszego chunka z evidence">MRR ${fmt(r.mrr, 2)}</span>` +
+         `<span class="pill ${tone(r.evidence_recall, true)}" title="evidence recall@${r.k}: odsetek tur evidence w pobranych chunkach">EvR ${fmt(r.evidence_recall, 2)}</span>`;
+}
+const judgeTag = j => j ? `<span class="judge">${esc(j)}</span>` : `<span class="judge">bez sędziego</span>`;
+
+// ---------- lista pytań ----------
+function filtered() {
+  const t = $("#fType").value, s = $("#fStatus").value, q = $("#fText").value.toLowerCase();
+  return run().questions.map((x, i) => [x, i]).filter(([x]) => {
+    if (t && x.type !== t) return false;
+    const st = getN(run().name, x.qid).status;
+    if (s && (s === "none" ? st : st !== s)) return false;
+    if (q && !(x.question + " " + x.answer + " " + x.qid).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+const ST_ICON = {ok: "✅", problem: "❌", unsure: "❔"};
+function renderList() {
+  $("#list").innerHTML = filtered().map(([x, i]) => {
+    const pills = x.metrics.map(m => { const p = primary(m); return p ? `<span class="pill ${p.cls}" title="${esc(m.metric)} (${esc(m.judge || "bez sędziego")})">${p.label} ${fmt(p.v, 2)}</span>` : ""; }).join("");
+    const st = getN(run().name, x.qid).status;
+    return `<div class="q ${i === qIdx ? "sel" : ""}" data-i="${i}">
+      <span class="st">${st ? ST_ICON[st] : ""}</span>
+      <div class="t"><b>${esc(x.qid)}</b> · ${esc(x.type)}</div>
+      <div class="qt" title="${esc(x.question)}">${esc(x.question)}</div>
+      <div class="dots">${retrievalPills(x)}${pills}</div></div>`;
+  }).join("") || `<div class="q muted">brak pytań dla filtrów</div>`;
+  document.querySelectorAll("nav .q[data-i]").forEach(el => el.onclick = () => { qIdx = +el.dataset.i; showSummary = false; render(); });
+}
+
+// ---------- odpowiedź: markdown + cytowania + podświetlone błędy ----------
+function locateErrors(answer, errors) {
+  const spans = []; let from = 0;
+  (errors || []).forEach((e, i) => {
+    const f = e.fragment; if (!f) return;
+    let at = answer.indexOf(f, from); if (at < 0) at = answer.indexOf(f);
+    if (at < 0 || spans.some(s => at < s.end && at + f.length > s.start)) { e._found = false; return; }
+    e._found = true; spans.push({start: at, end: at + f.length, i, e}); from = at + f.length;
+  });
+  return spans.sort((a, b) => a.start - b.start);
+}
+function inlineMd(html, q) {
+  const ctx = new Set(q.context_turns || []), ev = new Set(q.facts.flatMap(f => f.evidence));
+  return html.replace(/T\d{3,4}/g, t => {
+    const cls = ["tchip"]; if (q.context_turns && !ctx.has(t)) cls.push("out"); if (ev.has(t)) cls.push("ev");
+    const tt = DATA.turns[t]; const tip = tt ? `${tt.role}: ${tt.text}` : "brak tury w transkrypcji";
+    return `<span class="${cls.join(" ")}" data-t="${t}" title="${esc(tip)}">${t}</span>`;
+  });
+}
+function renderAnswer(q, errors) {
+  const a = q.answer || "", spans = locateErrors(a, errors);
+  let out = "", pos = 0;
+  for (const s of spans) {
+    out += inlineMd(esc(a.slice(pos, s.start)), q);
+    out += `<mark class="err" data-e="${s.i}" title="${esc(`${AREA_LABEL[s.e.obszar] || s.e.obszar} · ${s.e.typ}${s.e.poprawka ? " → " + s.e.poprawka : ""} [${(s.e.zrodla || []).join("+")}]`)}">${inlineMd(esc(a.slice(s.start, s.end)), q)}</mark>`;
+    pos = s.end;
+  }
+  out += inlineMd(esc(a.slice(pos)), q);
+  out = out.replace(/\*\*([\s\S]*?)\*\*/g, "<strong>$1</strong>");
+  return out.split("\n").map(l => {
+    const m = l.match(/^\s*([-*•]|\d+\.)\s+(.*)$/);
+    if (m) return `<div class="ln" style="padding-left:1.2em;text-indent:-.9em">• ${m[2]}</div>`;
+    const h = l.match(/^#+\s*(.*)$/); if (h) return `<div class="ln"><strong>${h[1]}</strong></div>`;
+    return `<div class="ln">${l}</div>`;
+  }).join("");
+}
+
+// ---------- kontekst ----------
+function renderContext(q, cited) {
+  if (!q.context_text) return `<p class="muted small">Brak kontekstu (nie zapisany w wynikach i nie dało się go odtworzyć).</p>`;
+  const ev = new Set(q.facts.flatMap(f => f.evidence));
+  const lines = q.context_text.split("\n").map(l => {
+    const m = l.match(/^(T\d{3,4})\b/);
+    if (!m) return `<div class="hdr">${esc(l)}</div>`;
+    const c = [ev.has(m[1]) ? "ev" : "", cited.has(m[1]) ? "cit" : ""].join(" ");
+    return `<div class="${c}">${inlineMd(esc(l), q)}</div>`;
+  }).join("");
+  return `<details><summary>Kontekst podany LLM-owi (${(q.context_turns || []).length} tur; <span class="pill g">zielone</span> = evidence faktów, niebieska krawędź = cytowane w odpowiedzi)</summary><div class="ctx">${lines}</div></details>`;
+}
+
+// ---------- metryki ----------
+function agreeCtl(q, key) {
+  const a = getN(run().name, q.qid).agree[key];
+  return `<span class="agree">sędzia ma rację? <button data-ag="${esc(key)}" data-v="ok" class="${a === "ok" ? "on ok" : ""}">tak</button> <button data-ag="${esc(key)}" data-v="no" class="${a === "no" ? "on no" : ""}">nie</button></span>`;
+}
+// udziały 0–1 (kolor: true = wyżej lepiej); pozostałe klucze to liczniki, bez koloru
+const RATE = {fact_recall: true, fact_recall_dostepne: true, fakty_dostepne: true, cite_recall_fakty: true,
+  cite_recall_fakty_dostepne: true, cite_out_ctx: false, refusal: true, refusal_regula: true, answer_relevancy: true,
+  answer_relevancy_norm: true, cos_mean: true, wymijajaca: false, wymijajaca_regula: false, faithfulness: true,
+  z_niepopartym: false, hallucination: false, bez_bledow: true, odsetek_slow_obcych: false};
+function scoresKv(r, keys) {
+  const cls = k => k === "bledy" ? tone(r[k], false, "jezyk") : (k in RATE && typeof r[k] === "number") ? tone(r[k], RATE[k]) : "n";
+  return `<div class="kv">${keys.filter(k => k in r).map(k => `<span>${esc(k)}: <b class="pill ${cls(k)}">${fmt(r[k])}</b></span>`).join("")}</div>`;
+}
+const RENDER = {
+  fact_recall: (r) => `${scoresKv(r, ["fact_recall", "fact_recall_dostepne", "fakty_dostepne"])}<p class="small muted">Szczegóły per fakt w tabeli „Fakty” wyżej.</p>`,
+  cite_recall: (r) => `${scoresKv(r, ["cite_recall_fakty", "cite_recall_fakty_dostepne", "cytowane_tury"])}<p class="small muted">Które fakty są zacytowane: tabela „Fakty”.</p>`,
+  cite_out_ctx: (r) => `${scoresKv(r, ["cite_out_ctx", "cytowania"])}${r.zmyslone && r.zmyslone.length ? `<p>Cytowania spoza kontekstu: ${r.zmyslone.map(t => `<span class="tchip out" data-t="${esc(t)}">${esc(t)}</span>`).join(" ")}</p>` : ""}`,
+  refusal: (r) => `${scoresKv(r, ["refusal", "refusal_regula"])}<p><b>Uzasadnienie sędziego:</b> ${esc(r.uzasadnienie)}</p>`,
+  answer_relevancy: (r) => `${scoresKv(r, ["answer_relevancy", "answer_relevancy_norm", "cos_mean", "wymijajaca", "wymijajaca_regula"])}
+    ${(r.pytania_gen || []).length ? `<h3>Pytania odtworzone z odpowiedzi</h3><table><tr><th>pytanie</th><th>cos do oryginału</th></tr>${r.pytania_gen.map(g => `<tr><td>${esc(g.pytanie)}</td><td class="num"><span class="bar"><i style="width:${Math.max(0, Math.min(1, g.cos)) * 100}%"></i></span> ${fmt(g.cos)}</td></tr>`).join("")}</table>` : ""}`,
+  faithfulness: (r) => `${scoresKv(r, ["faithfulness", "twierdzenia", "poparte", "niepoparte", "sprzeczne", "bez_oceny", "z_niepopartym", "hallucination"])}
+    ${(r.claims || []).map(c => `<div class="claim ${esc(c.ocena)}"><b>${esc(c.ocena || "bez oceny")}</b>: ${esc(c.twierdzenie)}<div class="small muted">${esc(c.uzasadnienie)}</div></div>`).join("")}`,
+  jezyk: (r) => {
+    const errs = r.errors || [];
+    let h = scoresKv(r, ["bledy", "slowa", "err_rate", "slowa_obce", "ocena_llm"]);
+    if (errs.length) h += `<table><tr><th>#</th><th>fragment</th><th>obszar</th><th>typ</th><th>poprawka</th><th>źródła</th></tr>${errs.map((e, i) => `<tr data-e="${i}"><td>${i + 1}</td><td><mark class="err" data-e="${i}">${esc(e.fragment)}</mark>${e._found === false ? ' <span class="pill n" title="fragment pochodzi z oczyszczonego tekstu i nie znaleziono go dosłownie w odpowiedzi">nie w tekście</span>' : ""}</td><td>${esc(AREA_LABEL[e.obszar] || e.obszar)}</td><td>${esc(e.typ)}</td><td>${esc(e.poprawka)}</td><td class="small">${esc((e.zrodla || []).join(" + "))}</td></tr>`).join("")}</table>`;
+    else if (r.bledy === 0) h += `<p class="small" style="color:var(--good)">Brak wykrytych błędów.</p>`;
+    if ((r.przy_cytowaniu || []).length) h += `<details><summary>Odłożone (przy usuniętym cytowaniu): ${r.przy_cytowaniu.length}</summary><pre>${esc(JSON.stringify(r.przy_cytowaniu, null, 1))}</pre></details>`;
+    if (r.odrzucone_llm && (Array.isArray(r.odrzucone_llm) ? r.odrzucone_llm.length : r.odrzucone_llm)) h += `<details><summary>Odrzucone zgłoszenia korektora LLM</summary><pre>${esc(JSON.stringify(r.odrzucone_llm, null, 1))}</pre></details>`;
+    if (r.obszary) h += `<details><summary>Rozbicie na obszary i walidatory</summary><pre>${esc(JSON.stringify(r.obszary, null, 1))}</pre></details>`;
+    return h;
+  },
+};
+const generic = r => `<pre>${esc(JSON.stringify(r, null, 1))}</pre>`;
+
+function factsTable(q) {
+  const fr = q.metrics.filter(m => m.metric === "fact_recall"), cr = q.metrics.find(m => m.metric === "cite_recall");
+  const ctx = q.context_turns ? new Set(q.context_turns) : null;
+  if (!q.facts.length) return `<p class="muted small">Pytanie bez faktów wymaganych (np. brak danych / błędne założenie).</p>`;
+  const head = `<tr><th>fakt</th><th>evidence</th><th>w kontekście</th>${fr.map(m => `<th>ocena ${judgeTag(m.judge)}</th>`).join("")}${cr ? "<th>zacytowany</th>" : ""}<th></th></tr>`;
+  const rows = q.facts.map(f => {
+    const avail = ctx ? f.evidence.some(t => ctx.has(t)) : null;
+    const cells = fr.map(m => { const x = (m.result.facts || []).find(y => y.id === f.id); return x ? `<td><span class="pill ${x.s >= 1 ? "g" : x.s > 0 ? "m" : "b"}">${esc(x.ocena)}</span><div class="small muted">${esc(x.uzasadnienie)}</div></td>` : "<td>–</td>"; }).join("");
+    const c = cr && (cr.result.facts || []).find(y => y.id === f.id);
+    const cit = cr ? `<td>${c ? (c.zacytowany ? `<span class="pill g">tak</span> ${(c.trafione_tury || []).map(t => `<span class="tchip" data-t="${t}">${t}</span>`).join(" ")}` : `<span class="pill b">nie</span>`) : "–"}</td>` : "";
+    return `<tr><td><span class="small muted">${esc(f.id)}</span><br>${esc(f.text)}</td>
+      <td>${f.evidence.map(t => `<span class="tchip ev" data-t="${t}">${t}</span>`).join(" ") || '<span class="muted">–</span>'}</td>
+      <td>${avail == null ? "–" : avail ? '<span class="pill g">tak</span>' : '<span class="pill b">nie</span>'}</td>${cells}${cit}
+      <td>${fr.length ? agreeCtl(q, "fakt:" + f.id) : ""}</td></tr>`;
+  }).join("");
+  return `<table>${head}${rows}</table>`;
+}
+
+const RET_HELP = {
+  mrr: "1 / pozycja pierwszego chunka z jakąkolwiek turą evidence; 0, gdy żadnego nie ma w top k.",
+  evidence_recall: "Jaka część tur evidence (wszystkich faktów pytania razem) trafiła do pobranych chunków.",
+  fact_recall_ret: "Jaka część faktów ma w pobranych chunkach co najmniej jedną swoją turę evidence (fakt był dostępny dla LLM-a).",
+  hit: "Czy w top k jest choć jedna tura evidence.",
+};
+const RET_EXPLAIN = `<details class="small" style="margin-top:8px"><summary>Jak czytać: evidence recall a fakty pokryte</summary>
+  <p><b>Evidence recall</b> liczy tury: ile z tur evidence wszystkich faktów pytania trafiło do kontekstu.
+  <b>Fakty pokryte</b> liczą fakty: fakt jest pokryty, gdy trafiła choć jedna z jego tur evidence.</p>
+  <p>Przykład: fakt z evidence T152, T153, T212, z którego do kontekstu trafiła tylko T212, jest pokryty (1 fakt z 1),
+  ale do evidence recall dokłada tylko 1 turę z 3. Dlatego evidence recall jest zwykle niższy.</p>
+  <p><b>Fakty pokryte</b> mówią, czy LLM w ogóle <i>mógł</i> podać fakt (ta sama definicja co <code>*_dostepne</code> w fact_recall
+  i cite_recall). Fakt niepokryty i brakujący w odpowiedzi to wina retrievalu, a nie LLM-a.
+  <b>Evidence recall</b> mówi, ile materiału dowodowego dotarło: niski przy wysokim pokryciu faktów znaczy, że fakty są dostępne
+  tylko przez część swoich tur, więc LLM może podać je niepełnie (w fact_recall „czesciowo”). Zależy też od tego, ile tur
+  autor benchmarku wpisał do faktu; przydaje się głównie do porównywania chunkingu i parametrów wyszukiwania.</p>
+  <p><b>MRR@k</b> = 1 / pozycja pierwszego trafnego chunka (z turą evidence). W wynikach QA jest tylko top k, więc to MRR@k,
+  niższe niż pełne MRR z ewaluacji retrievalu.</p></details>`;
+
+function retrievalCard(q) {
+  const r = q.retrieval;
+  if (!r) return q.facts.some(f => f.evidence.length) ? `<div class="card"><h2>Retrieval</h2><p class="muted small">Nie udało się ustalić tur chunków (patrz komunikaty skryptu).</p></div>` : "";
+  const rows = r.hits.map(h => `<tr><td class="num">${h.rank}</td><td class="num">#${esc(h.chunk_index)}</td>
+    <td><span class="tchip" data-t="${esc(h.first)}">${esc(h.first)}</span>–<span class="tchip" data-t="${esc(h.last)}">${esc(h.last)}</span> <span class="small muted">(${h.n_turns} tur)</span></td>
+    <td class="num small">dense ${fmt(h.ranks.dense)} · bm25 ${fmt(h.ranks.bm25)}</td>
+    <td>${h.evidence.length ? h.evidence.map(t => `<span class="tchip ev" data-t="${t}">${t}</span>`).join(" ") : '<span class="muted">–</span>'}</td></tr>`).join("");
+  return `<div class="card"><h2>Retrieval <span class="judge">top ${r.k}</span></h2>
+    <div class="kv"><span title="${esc(RET_HELP.mrr)}">MRR@${r.k}: <b class="pill ${tone(r.mrr, true)}">${fmt(r.mrr)}</b></span>
+      <span>pierwszy trafny chunk: <b>${r.first_rank ?? "brak"}</b></span>
+      <span title="${esc(RET_HELP.evidence_recall)}">evidence recall@${r.k}: <b class="pill ${tone(r.evidence_recall, true)}">${fmt(r.evidence_recall)}</b></span>
+      <span title="${esc(RET_HELP.fact_recall_ret)}">fakty pokryte: <b class="pill ${tone(r.fact_recall_ret, true)}">${fmt(r.fact_recall_ret)}</b></span>
+      ${r.missing_turns.length ? `<span>brakujące tury: ${r.missing_turns.map(t => `<span class="tchip out" data-t="${t}">${t}</span>`).join(" ")}</span>` : ""}
+      ${r.missing_facts.length ? `<span>fakty bez evidence w kontekście: <b>${esc(r.missing_facts.join(", "))}</b></span>` : ""}</div>
+    <table style="margin-top:8px"><tr><th>ranga</th><th>chunk</th><th>tury</th><th>pozycje źródłowe</th><th>tury evidence w chunku</th></tr>${rows}</table>${RET_EXPLAIN}</div>`;
+}
+
+function renderQuestion() {
+  const q = run().questions[qIdx]; if (!q) { $("#main").innerHTML = "<p>Brak pytań.</p>"; return; }
+  const lang = q.metrics.find(m => m.metric === "jezyk");
+  const errors = lang ? (lang.result.errors || []) : [];
+  const cited = new Set((q.answer.match(/T\d{3,4}/g) || []));
+  const n = getN(run().name, q.qid);
+  const typeDesc = DATA.question_types[q.type] || "";
+  const t = q.timing || {};
+  let h = `<div class="card">
+    <div class="small muted">${esc(q.qid)} · <b>${esc(q.type)}</b>${typeDesc ? " – " + esc(typeDesc) : ""} · przebieg <b>${esc(run().name)}</b> (${esc(run().setup.llm || "?")})</div>
+    <div class="qhead">${esc(q.question)}</div>
+    <div class="small muted">LLM: ${fmt(t.llm_s, 1)} s · prompt ${fmt(t.prompt_tokens)} tok · odpowiedź ${fmt(t.answer_tokens)} tok</div>
+  </div>
+  <div class="card"><h2>Fakty wymagane</h2>${factsTable(q)}</div>
+  ${retrievalCard(q)}
+  <div class="card"><h2>Odpowiedź ${errors.length ? `<span class="pill b">${errors.length} błędów językowych (podświetlone)</span>` : ""}</h2>
+    <div class="answer">${renderAnswer(q, errors)}</div>
+    <h3>Kontekst</h3>${renderContext(q, cited)}
+  </div>`;
+  const order = ["fact_recall", "faithfulness", "answer_relevancy", "refusal", "cite_recall", "cite_out_ctx", "jezyk"];
+  const ms = [...q.metrics].sort((a, b) => (order.indexOf(a.metric) + 99) % 99 - (order.indexOf(b.metric) + 99) % 99);
+  for (const m of ms) {
+    const p = primary(m), key = `${m.metric}@${m.judge || "-"}`;
+    h += `<div class="card"><h2>${esc(m.metric)} ${p ? `<span class="pill ${p.cls}">${fmt(p.v)}</span>` : ""} ${judgeTag(m.judge)}${m.judge ? agreeCtl(q, key) : ""}</h2>${(RENDER[m.metric] || generic)(m.result)}</div>`;
+  }
+  if (!q.metrics.length) h += `<div class="card muted">Brak metryk dla tego pytania w plikach llm_metrics_*.</div>`;
+  h += `<div class="card"><h2>Twoja ocena</h2>
+    <span class="seg">${["ok", "problem", "unsure"].map(s => `<button data-st="${s}" class="${n.status === s ? "on" : ""}">${ST_ICON[s]} ${{ok: "OK", problem: "problem", unsure: "niepewne"}[s]}</button>`).join("")}</span>
+    <p><textarea id="note" placeholder="notatka: co jest nie tak z odpowiedzią albo z oceną metryki…">${esc(n.note)}</textarea></p></div>`;
+  $("#main").innerHTML = h;
+  document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { const v = b.dataset.st; setN(run().name, q.qid, {status: n.status === v ? null : v}); render(); });
+  $("#note").oninput = e => setN(run().name, q.qid, {note: e.target.value});
+  document.querySelectorAll("[data-ag]").forEach(b => b.onclick = () => {
+    const cur = getN(run().name, q.qid).agree, k = b.dataset.ag;
+    setN(run().name, q.qid, {agree: {...cur, [k]: cur[k] === b.dataset.v ? undefined : b.dataset.v}}); render();
+  });
+  document.querySelectorAll("mark.err[data-e]").forEach(el => el.onmouseenter = () => {
+    document.querySelectorAll(`mark.err`).forEach(x => x.classList.toggle("sel", x.dataset.e === el.dataset.e));
+  });
+}
+
+function renderCompare() {
+  const qid = run().questions[qIdx]?.qid;
+  const cols = DATA.runs.map(r => {
+    const q = r.questions.find(x => x.qid === qid);
+    if (!q) return `<div class="card muted">${esc(r.name)}: brak pytania</div>`;
+    const lang = q.metrics.find(m => m.metric === "jezyk");
+    const pills = q.metrics.map(m => { const p = primary(m); return p ? `<span class="pill ${p.cls}" title="${esc(m.judge || "")}">${p.label} ${fmt(p.v, 2)}</span>` : ""; }).join(" ");
+    return `<div class="card"><h2>${esc(r.name)} <span class="judge">${esc(r.setup.llm || "")}</span></h2><div class="dots">${retrievalPills(q)} ${pills}</div><div class="answer" style="margin-top:8px">${renderAnswer(q, lang ? lang.result.errors : [])}</div></div>`;
+  });
+  const q = run().questions[qIdx];
+  $("#main").innerHTML = `<div class="card"><div class="small muted">${esc(qid)} · ${esc(q.type)}</div><div class="qhead">${esc(q.question)}</div></div>
+    <div class="cmp" style="grid-template-columns:repeat(${DATA.runs.length},1fr)">${cols.join("")}</div>`;
+}
+
+const TIMING_LABEL = {total_s: ["czas całkowity", "s", 2], llm_s: ["generowanie LLM", "s", 2], search_ms: ["wyszukiwanie", "ms", 2],
+  query_embed_ms: ["embedding pytania", "ms", 1], prompt_tokens: ["tokeny promptu", "", 0], answer_tokens: ["tokeny odpowiedzi", "", 0]};
+function statsTables(r) {
+  const st = r.run_stats || {}; let h = "";
+  const t = st.timing || {};
+  if (Object.keys(t).length) {
+    const f = (v, d) => v == null ? "–" : v.toFixed(d);
+    h += `<h3>Czasy i tokeny na pytanie</h3><table><tr><th></th><th>średnia</th><th>mediana</th><th>min</th><th>max</th><th>suma</th></tr>
+      ${Object.entries(t).map(([k, s]) => { const [lab, u, d] = TIMING_LABEL[k] || [k, "", 2]; const un = u ? " " + u : "";
+        return `<tr><td>${esc(lab)}${u ? ` <span class="small muted">[${u}]</span>` : ""}</td><td class="num">${f(s.mean, d)}</td><td class="num">${f(s.median, d)}</td>
+          <td class="num">${f(s.min, d)} <span class="small muted">${esc(s.min_qid)}</span></td><td class="num">${f(s.max, d)} <span class="small muted">${esc(s.max_qid)}</span></td><td class="num">${f(s.sum, d)}</td></tr>`; }).join("")}</table>`;
+  }
+  const rt = st.retrieval;
+  if (rt) {
+    const k = r.setup.top_k ?? "k", cols = [["mrr", `MRR@${k}`], ["evidence_recall", `evidence recall@${k}`], ["fact_recall_ret", "fakty pokryte"], ["hit", `hit@${k}`]];
+    h += `<h3>Retrieval (pytania z evidence)</h3><table><tr><th></th>${cols.map(([c, l]) => `<th title="${esc(RET_HELP[c])}">${l}</th>`).join("")}<th>n</th></tr>
+      ${[["ogółem", rt.overall], ...Object.entries(rt.by_type)].map(([n, row]) => `<tr><td>${esc(n)}</td>${cols.map(([c]) => `<td class="num"><span class="pill ${tone(row[c], true)}">${fmt(row[c])}</span></td>`).join("")}<td class="num">${row.n}</td></tr>`).join("")}</table>${RET_EXPLAIN}`;
+  }
+  return h;
+}
+
+function renderSummary() {
+  let h = `<div class="card"><h2>Sesja ${esc(DATA.session_id)}</h2><div class="small muted">${esc(DATA.benchmark)} · ${esc(DATA.session_at || "")}</div>${DATA.benchmark_notes ? `<p class="small">${esc(DATA.benchmark_notes)}</p>` : ""}</div>`;
+  for (const r of DATA.runs) {
+    const done = r.questions.filter(q => getN(r.name, q.qid).status).length;
+    h += `<div class="card"><h2>${esc(r.name)} <span class="judge">${esc(r.setup.llm || "")}</span></h2>
+      <div class="kv small"><span>strategia: <b>${esc(r.setup.strategy)}</b></span><span>top_k: <b>${esc(r.setup.top_k)}</b></span><span>pytań: <b>${r.questions.length}</b></span><span>ocenionych ręcznie: <b>${done}</b></span></div>
+      ${statsTables(r)}
+      <h3>Źródła metryk</h3><ul class="small">${r.sources.map(s => `<li>${esc(s.file)}: ${esc(s.metrics.join(", "))}</li>`).join("") || "<li>brak</li>"}</ul>`;
+    for (const s of r.summary) {
+      const types = Object.keys(s.agg.by_type || {});
+      const keys = Object.keys(s.agg.overall).filter(k => !k.startsWith("n_") && (s.agg.overall[k] == null || typeof s.agg.overall[k] === "number"));
+      h += `<h3>${esc(s.metric)} ${judgeTag(s.judge)}</h3><table><tr><th></th>${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr>
+        ${[["ogółem", s.agg.overall], ...types.map(t => [t, s.agg.by_type[t]])].map(([n, row]) => `<tr><td>${esc(n)}</td>${keys.map(k => `<td class="num">${fmt(row[k])}</td>`).join("")}</tr>`).join("")}</table>`;
+    }
+    h += `</div>`;
+  }
+  $("#main").innerHTML = h;
+}
+
+// ---------- podgląd tur ----------
+function showTurn(t) {
+  const ids = Object.keys(DATA.turns), i = ids.indexOf(t), pop = $("#turnpop");
+  if (i < 0) { pop.innerHTML = `<b>${esc(t)}</b>: brak w transkrypcji`; pop.style.display = "block"; return; }
+  const q = run().questions[qIdx], ctx = new Set(q?.context_turns || []);
+  pop.innerHTML = `<div style="display:flex;justify-content:space-between"><b>Transkrypcja wokół ${esc(t)}</b><button id="tpx">✕</button></div>` +
+    ids.slice(Math.max(0, i - 3), i + 4).map(id => { const x = DATA.turns[id]; return `<div class="tr ${id === t ? "cur" : ""}"><span class="who">${id} · ${esc(x.role)} · ${esc(x.start || "")}${q?.context_turns ? (ctx.has(id) ? " · w kontekście" : " · poza kontekstem") : ""}</span><br>${esc(x.text)}</div>`; }).join("");
+  pop.style.display = "block"; $("#tpx").onclick = () => pop.style.display = "none";
+}
+document.addEventListener("click", e => { const c = e.target.closest("[data-t]"); if (c) showTurn(c.dataset.t); });
+
+// ---------- sterowanie ----------
+function render() {
+  $("#runs").innerHTML = DATA.runs.map((r, i) => `<button class="${i === runIdx ? "on" : ""}" data-r="${i}" title="${esc(r.setup.llm || "")}">${esc(r.name)}</button>`).join("");
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const qid = run().questions[qIdx]?.qid; runIdx = +b.dataset.r; const j = run().questions.findIndex(x => x.qid === qid); qIdx = j < 0 ? 0 : j; render(); });
+  $("#cmpBtn").classList.toggle("on", compare); $("#sumBtn").classList.toggle("on", showSummary);
+  $("#cmpBtn").style.display = DATA.runs.length > 1 ? "" : "none";
+  renderList();
+  showSummary ? renderSummary() : compare ? renderCompare() : renderQuestion();
+}
+function move(d) {
+  const f = filtered().map(([, i]) => i); if (!f.length) return;
+  const p = f.indexOf(qIdx); qIdx = f[Math.max(0, Math.min(f.length - 1, (p < 0 ? 0 : p + d)))]; showSummary = false; render();
+  document.querySelector("nav .q.sel")?.scrollIntoView({block: "nearest"});
+}
+document.addEventListener("keydown", e => {
+  if (["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
+  if (e.key === "j" || e.key === "ArrowDown") { move(1); e.preventDefault(); }
+  if (e.key === "k" || e.key === "ArrowUp") { move(-1); e.preventDefault(); }
+  if (e.key === "Escape") $("#turnpop").style.display = "none";
+});
+$("#cmpBtn").onclick = () => { compare = !compare; showSummary = false; render(); };
+$("#sumBtn").onclick = () => { showSummary = !showSummary; render(); };
+["#fType", "#fStatus"].forEach(s => $(s).onchange = renderList);
+$("#fText").oninput = renderList;
+$("#exportBtn").onclick = () => {
+  const rows = Object.entries(notes).map(([k, v]) => { const [r, qid] = k.split("|"); return {run: r, qid, ...v}; });
+  const blob = new Blob([JSON.stringify({session_id: DATA.session_id, benchmark: DATA.benchmark, oceny: rows}, null, 1)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `oceny_${DATA.session_id}.json`; a.click();
+};
+$("#title").textContent = `Sesja ${DATA.session_id}`;
+[...new Set(DATA.runs.flatMap(r => r.questions.map(q => q.type)))].forEach(t => $("#fType").insertAdjacentHTML("beforeend", `<option>${esc(t)}</option>`));
+const fitHeader = () => document.documentElement.style.setProperty("--hh", document.querySelector("header").offsetHeight + "px");
+addEventListener("resize", fitHeader); fitHeader();
+render();
+</script>
+</body>
+</html>

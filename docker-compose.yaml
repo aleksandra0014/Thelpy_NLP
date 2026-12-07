@@ -29,6 +29,26 @@ services:
       Java_Xms: "512m"
       Java_Xmx: "1g"
 
+  ollama:                           # embeddingi (bge-m3), generator i sędzia: http://localhost:11434
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama       # pobrane modele przetrwają restart i rebuild (make models)
+    environment:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"        # o połowę mniejszy KV cache: gemma3:12b + kontekst mieści się w 11 GB
+      OLLAMA_MAX_LOADED_MODELS: "1"       # jeden model naraz na GPU, bez przelewania do RAM
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   backend:
     build:
       context: .
@@ -40,6 +60,7 @@ services:
     restart: unless-stopped
     depends_on:
       - qdrant
+      - ollama
     # GPU (NVIDIA Container Toolkit) — opcjonalny, model tematów nie jest już ładowany;
     # embeddingi i LLM liczy Ollama, poza tym kontenerem
     deploy:
@@ -68,3 +89,4 @@ services:
 
 volumes:
   hf_cache:
+  ollama_models:

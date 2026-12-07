@@ -78,7 +78,7 @@ Gdy któraś usługa nie odpowiada, zamiast `"ok"` jest opis błędu, a `status`
 
 ### `GET /config`
 
-Zwraca konfigurację z `.env` / `thelpy_rag/config.py` (bez klucza API): adresy usług, modele
+Zwraca konfigurację z `.env` / `thelpy_rag/config/__init__.py` (bez klucza API): adresy usług, modele
 (`llm_model`, `embed_model`), parametry BM25 i RRF oraz wszystkie zarejestrowane strategie
 z ich parametrami.
 

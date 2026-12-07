@@ -466,7 +466,7 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 | `max_block_tokens` | `--max-block-tokens` | — | zmniejsza budżet bloku (min. 600) |
 | `include_steps` | `--show-steps` | true / false | kroki pośrednie w wyniku / na ekranie |
 
-**Konfiguracja** ([`config.py`](config.py), `.env`):
+**Konfiguracja** ([`config/__init__.py`](../thelpy_rag/config/__init__.py), `.env`):
 
 | Zmienna | Domyślnie | Wpływ |
 |---|---|---|
