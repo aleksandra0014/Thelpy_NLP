@@ -233,11 +233,36 @@ def summary_turns_html(summary: str, idx: SessionIndex, max_turns: int = 8) -> s
 
 
 # --- uruchomienie sesji -------------------------------------------------------------------
+def hits_to_json(hits: list[Hit]) -> list[dict]:
+    """Trafienia do zapisu; hits[].turn_ids = dokładnie to, co dostał LLM (metryki nie odtwarzają chunkingu)."""
+    return [{"chunk_index": h.payload["chunk_index"], "chunk_id": h.payload["chunk_id"],
+             "turn_ids": h.payload["turn_ids"], "score": h.score, "ranks": h.ranks} for h in hits]
+
+
+def answer_question(qid: str, question: str, hits: list[dict], ctx: list[dict], timing: dict,
+                    pre_s: float = 0.0, **gen) -> dict:
+    """Odpowiedź LLM-a na gotowym kontekście -> rekord questions[] pliku wyników.
+    hits: trafienia w formacie hits_to_json; ctx: payloady z build_context; timing: czasy wyszukiwania;
+    pre_s: sekundy przed wywołaniem LLM-a (wliczane do total_s); gen: argumenty generate()
+    (model, temperature, prompt_variant, seed, ...)."""
+    from ..generation.llm import format_context_turns, generate
+
+    t = dict(timing)
+    t0 = time.perf_counter()
+    g = generate(question, ctx, formatter=format_context_turns, language=SETUP["language"], **gen)
+    t["llm_s"] = time.perf_counter() - t0
+    t["total_s"] = pre_s + t["llm_s"]
+    t.update(prompt_tokens=g["prompt_tokens"], answer_tokens=g["answer_tokens"])
+    rec = {"id": qid, "answer": g["answer"], "timing": t, "hits": hits, "context": format_context_turns(ctx)}
+    if g.get("truncated"):
+        rec["truncated"] = True
+    return rec
+
+
 def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print,
                 qa_prompt: str = SETUP["qa_prompt"]) -> dict:
     """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON.
     qa_prompt: wariant polskiego promptu QA ("v1", "v2", "v3" — config/prompts.yaml); zapisywany w setup."""
-    from ..generation.llm import format_context_turns, generate
     from ..generation.summarize import summarize
 
     out = {"setup": {**SETUP, "qa_prompt": qa_prompt}, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
@@ -245,19 +270,10 @@ def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "f
         t_all = time.perf_counter()
         hits, t = idx.search(q["question"])
         ctx = build_context(hits)
-        t0 = time.perf_counter()
-        g = generate(q["question"], ctx, formatter=format_context_turns, language=SETUP["language"],
-                     prompt_variant=qa_prompt)
-        t["llm_s"] = time.perf_counter() - t0
-        t["total_s"] = time.perf_counter() - t_all
-        t.update(prompt_tokens=g["prompt_tokens"], answer_tokens=g["answer_tokens"])
-        # hits[].turn_ids i context = dokładnie to, co dostał LLM (metryki nie muszą odtwarzać chunkingu)
-        out["questions"].append({"id": q["id"], "answer": g["answer"], "timing": t,
-                                 "hits": [{"chunk_index": h.payload["chunk_index"], "chunk_id": h.payload["chunk_id"],
-                                           "turn_ids": h.payload["turn_ids"], "score": h.score, "ranks": h.ranks}
-                                          for h in hits],
-                                 "context": format_context_turns(ctx)})
-        log(f"{n}/{len(questions)} {q['id']}: LLM {t['llm_s']:.1f} s")
+        rec = answer_question(q["id"], q["question"], hits_to_json(hits), ctx, t,
+                              pre_s=time.perf_counter() - t_all, prompt_variant=qa_prompt)
+        out["questions"].append(rec)
+        log(f"{n}/{len(questions)} {q['id']}: LLM {rec['timing']['llm_s']:.1f} s")
     chrono = sorted(idx.payloads, key=lambda p: p["chunk_index"])
     for length in summaries:
         t0 = time.perf_counter()

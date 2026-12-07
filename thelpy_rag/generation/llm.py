@@ -116,11 +116,15 @@ def check_prompt_fits(messages: list[dict], num_ctx: int, reserve: int = config.
 
 def chat(messages: list[dict], model: str = config.LLM_MODEL, url: str = config.OLLAMA_URL,
          temperature: float = config.LLM_TEMPERATURE, num_ctx: int = config.LLM_NUM_CTX,
-         num_predict: int | None = None, think: bool = False, format: dict | str | None = None) -> dict:
+         num_predict: int | None = None, think: bool = False, format: dict | str | None = None,
+         seed: int | None = None) -> dict:
     """Single Ollama /api/chat call -> {answer, thinking, prompt_tokens, answer_tokens}. No prompt-size check.
     think: tryb rozumowania (qwen3); tokeny myślenia wliczają się do answer_tokens i do num_predict.
-    format: structured output Ollamy ("json" albo JSON Schema) — odpowiedź ograniczona do tego schematu."""
+    format: structured output Ollamy ("json" albo JSON Schema) — odpowiedź ograniczona do tego schematu.
+    seed: ziarno losowania Ollamy (powtarzalne odpowiedzi przy temperature > 0)."""
     options = {"temperature": temperature, "num_ctx": num_ctx}
+    if seed is not None:
+        options["seed"] = seed
     if num_predict:
         options["num_predict"] = num_predict
     body = {
@@ -156,13 +160,14 @@ def chat(messages: list[dict], model: str = config.LLM_MODEL, url: str = config.
 def generate(question: str, payloads: list[dict], model: str = config.LLM_MODEL,
              url: str = config.OLLAMA_URL, temperature: float = config.LLM_TEMPERATURE,
              num_ctx: int = config.LLM_NUM_CTX, formatter=None, language: str | None = None,
-             think: bool = False, prompt_variant: str = "v1") -> dict:
+             think: bool = False, prompt_variant: str = "v1", seed: int | None = None) -> dict:
     """Like answer(), but also returns the messages and Ollama's token counts.
     think: włącza rozumowanie qwena; rezerwa na odpowiedź rośnie o LLM_THINK_RESERVE."""
     messages = build_messages(question, payloads, formatter, language, prompt_variant)
     check_prompt_fits(messages, num_ctx, reserve=config.LLM_ANSWER_RESERVE + (config.LLM_THINK_RESERVE if think else 0))
     return {"model": model, "messages": messages, "think": think,
-            **chat(messages, model=model, url=url, temperature=temperature, num_ctx=num_ctx, think=think)}
+            **chat(messages, model=model, url=url, temperature=temperature, num_ctx=num_ctx, think=think,
+                   seed=seed)}
 
 
 def answer(question: str, payloads: list[dict], **kw) -> str:

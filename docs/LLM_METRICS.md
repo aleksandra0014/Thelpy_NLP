@@ -831,3 +831,61 @@ Testy nie łączą się z siecią: `FakeJudge` odpowiada deterministycznie. Ocen
 - **Darmowy Gemini:** 5 zapytań na minutę, więc jeden plik wyników (ok. 100 zapytań) trwa ok. 20 minut. Limit dzienny przerywa przebieg, ale postęp zostaje w cache.
 - **Wynik łączny przy niepełnych przebiegach:** jeśli w jednym katalogu jest sesja, której brakuje w drugim, wyniki łączne obu przebiegów liczą się z różnych pytań i nie są porównywalne. Użyj `--sessions`, żeby porównywać na tym samym zestawie.
 - **Porównania między sędziami nie mają sensu:** liczby FactRecall od Gemini i od gemmy nie są wprost porównywalne. Porównuj konfiguracje oceniane tym samym sędzią.
+
+## 19. Eksperyment porównawczy: `llm_grid` (model → prompt → temperatura)
+
+Kod: `thelpy_rag/evaluation/llm_grid.py`, CLI `scripts/llm_grid.py`, strona rankingu `thelpy_rag/evaluation/llm_grid_ranking.html`,
+podsumowanie `notebooks/llm_grid.ipynb`, testy `tests/test_llm_grid.py`.
+
+Jeden eksperyment zmienia **jeden** wymiar (`--vary model|prompt|temperature`), a pozostałe są stałe.
+Niepodana stała wartość jest brana z konfiguracji: model `LLM_MODEL`, prompt `v1`, temperatura `LLM_TEMPERATURE`.
+Etapy:
+
+```bash
+# A: modele
+python -m scripts.llm_grid run --vary model --values qwen3.5:9b qwen3.5:4b SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M \
+    --prompt v1 --temperature 0.2 --sessions 002,003 --name A_modele
+# B: prompty dla najlepszego modelu
+python -m scripts.llm_grid run --vary prompt --values v1 v2 v3 --model qwen3.5:9b --temperature 0.2 --sessions 002,003 --name B_prompty
+# C: temperatury dla najlepszego modelu i promptu
+python -m scripts.llm_grid run --vary temperature --values 0 0.1 0.2 --model qwen3.5:9b --prompt v2 --sessions 002,003 --name C_temperatury
+
+python -m scripts.llm_grid eval results/llm_grid/A_modele --judge ollama --judge-model gemma3:12b   # metryki
+python -m scripts.llm_grid ranking results/llm_grid/A_modele                                       # odtworzenie strony rankingu
+```
+
+`--dry-run` pokazuje warianty i stan (bez Ollamy). `--eval` uruchamia metryki od razu po generowaniu.
+Przed generowaniem skrypt sprawdza w Ollamie (`/api/tags`), czy modele są pobrane.
+
+**Układ plików** (`--root`, domyślnie `results/llm_grid/`):
+
+| ścieżka | zawartość |
+|---|---|
+| `_retrieval/<sesja>.json` | trafienia i kontekst każdego pytania, liczone **raz na sesję**; każdy wariant dostaje ten sam kontekst. Klucz cache to hash ustawień wyszukiwania, pliku sesji i pytań |
+| `runs/<model__pPROMPT__tTEMP>/<sesja>.json` | odpowiedzi wariantu w formacie `qa_demo.run_session`; `setup` zawiera `llm`, `temperature`, `qa_prompt`, `seed`, `variant`. Wariant wspólny dla kilku etapów liczy się raz |
+| `<eksperyment>/experiment.json` | manifest: co zmieniano, stałe, warianty, sesje |
+| `<eksperyment>/ranking.html` | ręczny ranking odpowiedzi |
+| `<eksperyment>/rankings/*.json` | eksporty z `ranking.html` (jeden plik na oceniającego) |
+
+Gotowe pliki są pomijane, więc przerwany przebieg wystarczy uruchomić ponownie (`--force` nadpisuje).
+Warianty tego samego modelu idą po kolei, z jedną rozgrzewką na model.
+Ziarno Ollamy (`--seed`, domyślnie 42) daje powtarzalne odpowiedzi przy temperaturze > 0. Jest jeden przebieg na wariant,
+więc różnice między temperaturami 0 / 0,1 / 0,2 mogą być na poziomie szumu.
+
+**Notebook** łączy wyniki dokładnie dla sesji z manifestu (`pooled_metrics` woła `aggregate()` każdej metryki na pytaniach
+ze wszystkich sesji, tak jak `llm_metrics_ALL`). Pokazuje:
+- metryki ogółem i per typ pytania,
+- czasy i tokeny (`LLM [s]`, `razem [s]`, p90, tokeny promptu i odpowiedzi, tok/s, liczba słów, odpowiedzi ucięte),
+- preferencję z rankingu,
+- zestawienie końcowe.
+
+**Ranking ręczny.** `ranking.html` działa offline. Dla każdego pytania pokazuje odpowiedzi wariantów obok siebie, na ślepo
+(A/B/C w losowej, ale stałej dla pytania kolejności; przycisk „Pokaż warianty” odkrywa nazwy), razem z faktami i kontekstem.
+Każdej odpowiedzi nadaje się miejsce 1…N (remisy dozwolone). Oceny zapisują się w przeglądarce. **Eksport** pobiera JSON,
+który należy zapisać do `<eksperyment>/rankings/`.
+
+Normalizacja: w każdym w pełni ocenionym pytaniu pozycje zamieniane są na rangi średnie (remis dzieli miejsca, np. 1, 1, 3
+daje rangi 1,5 / 1,5 / 3), a potem na **preferencję = (N − ranga) / (N − 1)** ∈ [0, 1]: 1 = najlepsza, 0 = najgorsza,
+0,5 = środek. Wynikiem jest średnia po pytaniach. Dodatkowo liczone są: odsetek pierwszych miejsc i macierz par
+(jak często wariant z wiersza był wyżej niż wariant z kolumny). Preferencja jest **względna**: mówi, który wariant
+oceniający woli, a nie czy odpowiedź jest dobra w sensie bezwzględnym.

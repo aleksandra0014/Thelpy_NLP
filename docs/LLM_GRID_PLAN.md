@@ -1,5 +1,13 @@
 # Plan: eksperyment porównawczy LLM (modele × prompty × temperatury)
 
+> **Stan: zrealizowane, w zmienionej formie.** Opis tego, co faktycznie działa: `docs/LLM_METRICS.md`, sekcja 19.
+> Różnice względem planu poniżej:
+> - zamiast plików YAML jest CLI `--vary <wymiar> --values ...` ze stałymi `--model/--prompt/--temperature`;
+> - prompty to warianty `v1/v2/v3` z `config/prompts.yaml`, a nie pliki `prompts/qa/*.txt`;
+> - warianty mają wspólny katalog `runs/` (reużycie między etapami), a eksperyment to manifest `experiment.json`;
+> - zamiast `llm_compare.py` jest `notebooks/llm_grid.ipynb`, w tym ręczny ranking (`ranking.html`) z metryką „preferencja”;
+> - bez powtórzeń (`repeats`): jeden przebieg na wariant ze stałym seedem; bez testów istotności.
+
 ## Context
 Metryki LLM-a są gotowe (`thelpy_rag/evaluation/llm_metrics/`, CLI `scripts/llm_metrics.py --runs ...`).
 Odpowiedzi generuje się dziś ręcznie w notebooku (`notebooks/qa_demo_qwen.ipynb` → `Q.run_session` → `results/qa_demo_*/<sesja>.json`),

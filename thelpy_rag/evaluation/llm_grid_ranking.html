@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
+  --accent: #3b5bdb; --good: #2b8a3e; --good-bg: #e6f4ea; --mid: #b26a00; --mid-bg: #fff3dc;
+  --bad: #c92a2a; --bad-bg: #fdeaea; --na: #9aa1ae; --na-bg: #f0f1f4;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+header .sp { flex: 1; }
+button, select, input { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; color: var(--ink); }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - var(--hh, 54px)); }
+nav { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; max-height: calc(100vh - var(--hh, 54px)); position: sticky; top: var(--hh, 54px); }
+nav .q { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+nav .q:hover { background: #f1f3f8; }
+nav .q.sel { background: #e8edff; box-shadow: inset 3px 0 0 var(--accent); }
+nav .q .t { font-size: 12px; color: var(--muted); }
+nav .q .qt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav .q .ok { float: right; color: var(--good); font-weight: 700; }
+nav .q .part { float: right; color: var(--mid); font-size: 12px; }
+main { padding: 16px 24px 80px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; overflow-x: auto; }
+.card h2 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card h3 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.qhead { font-size: 18px; font-weight: 600; margin: 4px 0 2px; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.pill { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; background: var(--na-bg); color: var(--muted); white-space: nowrap; }
+.pill.type { background: #e8edff; color: var(--accent); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grid { display: grid; gap: 12px; align-items: start; }
+.ans { display: flex; flex-direction: column; }
+.ans.r1 { border-color: var(--good); box-shadow: 0 0 0 1px var(--good); }
+.ans .body { line-height: 1.6; flex: 1; }
+.ans .ln { min-height: 1.2em; }
+.ans .foot { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rk button { min-width: 34px; font-weight: 600; }
+.rk button.on.p1 { background: var(--good); border-color: var(--good); }
+.tchip { font-family: var(--mono); font-size: 12px; padding: 0 4px; border-radius: 4px; background: #e7ecff; color: var(--accent); border: 1px solid transparent; cursor: help; }
+.tchip.ev { border-color: var(--good); }
+.tchip.out { background: var(--bad-bg); color: var(--bad); text-decoration: line-through; }
+details summary { cursor: pointer; color: var(--muted); }
+.ctx { font-family: var(--mono); font-size: 12px; max-height: 420px; overflow: auto; background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.ctx div { padding: 1px 4px; border-radius: 3px; }
+.ctx .ev { background: var(--good-bg); }
+.ctx .hdr { color: var(--muted); margin-top: 6px; }
+textarea { width: 100%; min-height: 54px; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.bar { height: 8px; background: var(--na-bg); border-radius: 4px; width: 140px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.warn { background: var(--mid-bg); color: var(--mid); padding: 6px 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <select id="fSession" title="sesja"></select>
+  <select id="fType"><option value="">wszystkie typy</option></select>
+  <select id="fStatus"><option value="">każdy status</option><option value="todo">nieocenione</option><option value="done">ocenione</option></select>
+  <button id="revealBtn" title="Pokaż, który wariant napisał którą odpowiedź">Pokaż warianty</button>
+  <button id="sumBtn">Wyniki</button>
+  <span class="sp"></span>
+  <span id="progress" class="small muted"></span>
+  <input id="rater" placeholder="oceniający" size="12" title="Twoje imię / inicjały (trafia do eksportu)">
+  <button id="exportBtn" title="Pobierz oceny jako JSON; zapisz do katalogu <eksperyment>/rankings/">Eksport</button>
+  <button id="importBtn" title="Wczytaj wcześniej wyeksportowane oceny">Import</button>
+  <input type="file" id="importFile" accept=".json" style="display:none">
+</header>
+<div class="layout">
+  <nav id="list"></nav>
+  <main id="main"></main>
+</div>
+
+<noscript><p style="padding:20px">Strona wymaga JavaScriptu: otwórz plik w zwykłej przeglądarce (Chrome, Edge, Firefox).</p></noscript>
+<script>
+window.addEventListener("error", e => { const d = document.createElement("pre");
+  d.style.cssText = "margin:16px;padding:12px;background:#fdeaea;color:#c92a2a;white-space:pre-wrap";
+  d.textContent = "Błąd strony: " + e.message + " (linia " + e.lineno + ")"; document.body.prepend(d); });
+</script>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const LETTERS = "ABCDEFGHIJ";
+const LABEL = Object.fromEntries(DATA.variants.map(v => [v.slug, v.label]));
+
+// ---------- stan (localStorage; gdy niedostępny, np. podgląd w VS Code — tylko w pamięci karty) ----------
+const LS = `llm_grid:${DATA.experiment}`;
+const store = (() => { try { const k = "__t"; localStorage.setItem(k, k); localStorage.removeItem(k); return localStorage; }
+  catch (e) { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
+let S; try { S = JSON.parse(store.getItem(LS) || "null"); } catch (e) { S = null; }
+S = S || {rater: "", r: {}};
+const save = () => store.setItem(LS, JSON.stringify(S));
+const key = (sid, qid) => `${sid}|${qid}`;
+const getR = (sid, qid) => S.r[key(sid, qid)] || {ranks: {}, note: ""};
+function setR(sid, qid, patch) { S.r[key(sid, qid)] = {...getR(sid, qid), ...patch}; save(); }
+
+let sIdx = 0, qIdx = 0, reveal = false, summary = false;
+const sess = () => DATA.sessions[sIdx];
+const isDone = (sid, q) => { const r = getR(sid, q.qid).ranks; return q.answers.every(a => r[a.slug] != null); };
+const nRanked = (sid, q) => { const r = getR(sid, q.qid).ranks; return q.answers.filter(a => r[a.slug] != null).length; };
+
+// ---------- normalizacja: rangi średnie i preferencja (jak llm_grid.avg_ranks / preference_scores) ----------
+function avgRanks(ranks) {
+  const items = Object.entries(ranks).sort((a, b) => a[1] - b[1]), out = {};
+  for (let i = 0; i < items.length;) {
+    let j = i; while (j + 1 < items.length && items[j + 1][1] === items[i][1]) j++;
+    for (let k = i; k <= j; k++) out[items[k][0]] = (i + j) / 2 + 1;
+    i = j + 1;
+  }
+  return out;
+}
+function prefScores(ranks) {
+  const n = Object.keys(ranks).length; if (n < 2) return {};
+  return Object.fromEntries(Object.entries(avgRanks(ranks)).map(([s, r]) => [s, (n - r) / (n - 1)]));
+}
+
+// ---------- lista pytań ----------
+function filtered() {
+  const t = $("#fType").value, st = $("#fStatus").value, sid = sess().session_id;
+  return sess().questions.map((q, i) => [q, i]).filter(([q]) =>
+    (!t || q.type === t) && (!st || (st === "done") === isDone(sid, q)));
+}
+function renderList() {
+  const sid = sess().session_id;
+  $("#list").innerHTML = filtered().map(([q, i]) => {
+    const n = nRanked(sid, q), mark = isDone(sid, q) ? `<span class="ok">✓</span>` : n ? `<span class="part">${n}/${q.answers.length}</span>` : "";
+    return `<div class="q ${i === qIdx ? "sel" : ""}" data-i="${i}">${mark}<div class="t">${esc(q.qid)} · ${esc(q.type)}</div><div class="qt">${esc(q.question)}</div></div>`;
+  }).join("") || `<p class="muted" style="padding:12px">brak pytań dla filtrów</p>`;
+  document.querySelectorAll("nav .q").forEach(el => el.onclick = () => { qIdx = +el.dataset.i; summary = false; render(); });
+  const all = DATA.sessions.flatMap(s => s.questions.map(q => [s.session_id, q]));
+  const done = all.filter(([sid, q]) => isDone(sid, q)).length;
+  const here = sess().questions.filter(q => isDone(sid, q)).length;
+  $("#progress").textContent = `sesja: ${here}/${sess().questions.length} · razem: ${done}/${all.length} ocenionych`;
+}
+
+// ---------- odpowiedź i kontekst ----------
+function ctxInfo(q) {
+  const lines = (q.context || "").split("\n"), turns = {};
+  lines.forEach(l => { const m = l.match(/^(T\d{3,4})\s+(.*)$/); if (m) turns[m[1]] = m[2]; });
+  return {lines, turns, ev: new Set(q.facts.flatMap(f => f.evidence || []))};
+}
+function chips(html, ci) {
+  return html.replace(/T\d{3,4}/g, t => {
+    const cls = ["tchip"]; if (Object.keys(ci.turns).length && !(t in ci.turns)) cls.push("out"); if (ci.ev.has(t)) cls.push("ev");
+    return `<span class="${cls.join(" ")}" title="${esc(ci.turns[t] || "tury nie ma w kontekście podanym LLM-owi")}">${t}</span>`;
+  });
+}
+function renderText(text, ci) {
+  let out = chips(esc(text || ""), ci).replace(/\*\*([\s\S]*?)\*\*/g, "<strong>$1</strong>");
+  return out.split("\n").map(l => {
+    const m = l.match(/^\s*([-*•]|\d+\.)\s+(.*)$/);
+    if (m) return `<div class="ln" style="padding-left:1.2em;text-indent:-.9em">• ${m[2]}</div>`;
+    const h = l.match(/^#+\s*(.*)$/); if (h) return `<div class="ln"><strong>${h[1]}</strong></div>`;
+    return `<div class="ln">${l}</div>`;
+  }).join("");
+}
+function renderContext(q, ci) {
+  if (!q.context) return `<p class="muted small">Brak zapisanego kontekstu.</p>`;
+  const body = ci.lines.map(l => {
+    const m = l.match(/^(T\d{3,4})\b/);
+    return m ? `<div class="${ci.ev.has(m[1]) ? "ev" : ""}">${esc(l)}</div>` : `<div class="hdr">${esc(l)}</div>`;
+  }).join("");
+  return `<details><summary>Kontekst podany LLM-owi (ten sam dla wszystkich wariantów; zielone = evidence faktów)</summary><div class="ctx">${body}</div></details>`;
+}
+
+function renderQuestion() {
+  const s = sess(), q = s.questions[qIdx];
+  if (!q) { $("#main").innerHTML = `<div class="card muted">Brak pytań w tej sesji.</div>`; return; }
+  const ci = ctxInfo(q), R = getR(s.session_id, q.qid), N = q.answers.length, avg = isDone(s.session_id, q) ? avgRanks(R.ranks) : {};
+  const facts = q.facts.length ? `<table><tr><th>fakt</th><th>treść</th><th>evidence</th></tr>${q.facts.map(f =>
+      `<tr><td>${esc(f.id)}</td><td>${esc(f.text)}</td><td class="small">${esc((f.evidence || []).join(", ") || "—")}</td></tr>`).join("")}</table>`
+    : `<p class="small muted">Brak faktów w benchmarku (pytanie bez odpowiedzi w sesji: oczekiwana odmowa / korekta założenia).</p>`;
+  const cols = q.answers.map((a, i) => {
+    const pos = R.ranks[a.slug];
+    const btns = Array.from({length: N}, (_, k) => k + 1).map(k =>
+      `<button class="${pos === k ? "on" : ""} ${k === 1 ? "p1" : ""}" data-s="${esc(a.slug)}" data-k="${k}" title="miejsce ${k}${k === 1 ? " (najlepsza)" : k === N ? " (najgorsza)" : ""}">${k}</button>`).join("");
+    const who = reveal ? `<span class="pill type">${esc(LABEL[a.slug] || a.slug)}</span>` : "";
+    const meta = reveal ? ` · ${a.tokens} tok · ${a.llm_s.toFixed(1)} s` : "";
+    return `<div class="card ans ${avg[a.slug] === 1 || (pos === 1 && !Object.keys(avg).length) ? "r1" : ""}">
+      <h2>Odpowiedź ${LETTERS[i]} ${who}</h2>
+      <div class="body">${renderText(a.text, ci)}</div>
+      <div class="foot"><span class="rk">${btns}</span><span class="sp" style="flex:1"></span><span class="small muted">${a.words} słów${meta}</span></div></div>`;
+  }).join("");
+  $("#main").innerHTML = `
+    <div class="card"><div class="small muted">sesja ${esc(s.session_id)} · ${esc(q.qid)} · <span class="pill type">${esc(q.type)}</span>
+      ${s.question_types[q.type] ? `<span class="muted">${esc(s.question_types[q.type])}</span>` : ""}</div>
+      <div class="qhead">${esc(q.question)}</div>
+      <h3>Wymagane informacje</h3>${facts}
+      <div style="margin-top:8px">${renderContext(q, ci)}</div></div>
+    <p class="small muted">Ustaw kolejność: 1 = najlepsza odpowiedź. Remis = ta sama liczba. Kliknięcie zaznaczonej liczby ją usuwa.
+      Oceniaj całość: poprawność, styl, długość, czytelność cytowań. <span class="kbd">←</span>/<span class="kbd">→</span> lub <span class="kbd">j</span>/<span class="kbd">k</span> = poprzednie/następne pytanie.</p>
+    <div class="grid" style="grid-template-columns:repeat(${N},minmax(0,1fr))">${cols}</div>
+    <div class="card"><h3 style="margin-top:0">Notatka do pytania</h3>
+      <textarea id="note" placeholder="np. B za długa, C bez cytowań…">${esc(R.note)}</textarea></div>`;
+  document.querySelectorAll(".rk button").forEach(b => b.onclick = () => {
+    const cur = {...getR(s.session_id, q.qid).ranks}, sl = b.dataset.s, k = +b.dataset.k;
+    if (cur[sl] === k) delete cur[sl]; else cur[sl] = k;
+    setR(s.session_id, q.qid, {ranks: cur}); render();
+  });
+  $("#note").oninput = e => { setR(s.session_id, q.qid, {note: e.target.value}); };
+}
+
+// ---------- wyniki (podgląd; pełna analiza w notebooks/llm_grid.ipynb) ----------
+function aggregate(filterFn) {
+  const acc = Object.fromEntries(DATA.variants.map(v => [v.slug, {pref: 0, rank: 0, win: 0, n: 0}]));
+  for (const s of DATA.sessions) for (const q of s.questions) {
+    if (!filterFn(s, q) || !isDone(s.session_id, q)) continue;
+    const ranks = Object.fromEntries(q.answers.map(a => [a.slug, getR(s.session_id, q.qid).ranks[a.slug]]));
+    const avg = avgRanks(ranks), pref = prefScores(ranks), best = Math.min(...Object.values(avg));
+    for (const sl in ranks) { const a = acc[sl]; a.pref += pref[sl]; a.rank += avg[sl]; a.win += avg[sl] === best ? 1 : 0; a.n++; }
+  }
+  return acc;
+}
+function table(acc) {
+  return `<table><tr><th>wariant</th><th>preferencja (0–1)</th><th>ranga śr.</th><th>1. miejsce</th><th>n</th></tr>${DATA.variants.map(v => {
+    const a = acc[v.slug]; if (!a.n) return `<tr><td>${esc(v.label)}</td><td colspan="4" class="muted">brak ocen</td></tr>`;
+    const p = a.pref / a.n;
+    return `<tr><td>${esc(v.label)}</td><td class="num"><span class="bar"><i style="width:${(100 * p).toFixed(0)}%"></i></span>${p.toFixed(3)}</td>
+      <td class="num">${(a.rank / a.n).toFixed(2)}</td><td class="num">${(100 * a.win / a.n).toFixed(0)}%</td><td class="num">${a.n}</td></tr>`;
+  }).join("")}</table>`;
+}
+function renderSummary() {
+  const types = [...new Set(DATA.sessions.flatMap(s => s.questions.map(q => q.type)))].sort();
+  let h = `<div class="card"><h2>Eksperyment ${esc(DATA.experiment)}</h2>
+    <div class="small">zmieniane: <b>${esc(DATA.vary)}</b> · stałe: ${Object.entries(DATA.fixed).map(([k, v]) => `${esc(k)} = <b>${esc(v)}</b>`).join(", ")}</div>
+    <p class="small muted">Preferencja: w każdym w pełni ocenionym pytaniu pozycje → rangi średnie (remis dzieli miejsca), potem (N − ranga) / (N − 1):
+      1 = najlepsza, 0 = najgorsza, 0,5 = środek; tu średnia po pytaniach wszystkich sesji. Ten widok pokazuje nazwy wariantów.</p></div>
+    <div class="card"><h3 style="margin-top:0">Ogółem (wszystkie sesje)</h3>${table(aggregate(() => true))}</div>`;
+  h += `<div class="card"><h3 style="margin-top:0">Per sesja</h3>${DATA.sessions.map(s => `<h3>sesja ${esc(s.session_id)}</h3>${table(aggregate(x => x === s))}`).join("")}</div>`;
+  const rated = types.map(t => [t, aggregate((s, q) => q.type === t)]).filter(([, acc]) => Object.values(acc).some(a => a.n));
+  h += `<div class="card"><h3 style="margin-top:0">Per typ pytania</h3>${rated.map(([t, acc]) => `<h3>${esc(t)}</h3>${table(acc)}`).join("")
+    || `<p class="muted small">brak w pełni ocenionych pytań</p>`}${rated.length < types.length ? `<p class="muted small">bez ocen: ${esc(types.filter(t => !rated.some(([r]) => r === t)).join(", "))}</p>` : ""}</div>`;
+  $("#main").innerHTML = h;
+}
+
+// ---------- eksport / import ----------
+function exportRows() {
+  const rows = [];
+  for (const s of DATA.sessions) for (const q of s.questions) {
+    const r = S.r[key(s.session_id, q.qid)];
+    if (!r || (!Object.keys(r.ranks || {}).length && !r.note)) continue;
+    rows.push({session: s.session_id, qid: q.qid, type: q.type, shown: q.answers.map(a => a.slug), ranks: r.ranks || {}, note: r.note || ""});
+  }
+  return rows;
+}
+$("#exportBtn").onclick = () => {
+  if (!S.rater) { const r = prompt("Kto ocenia? (trafia do nazwy pliku i do eksportu)"); if (r == null) return; S.rater = r.trim(); save(); $("#rater").value = S.rater; }
+  const body = {experiment: DATA.experiment, rater: S.rater, exported: new Date().toISOString(),
+                variants: DATA.variants.map(v => v.slug), rankings: exportRows()};
+  const blob = new Blob([JSON.stringify(body, null, 1)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `ranking_${DATA.experiment}_${(S.rater || "anon").replace(/[^\w.-]+/g, "_")}.json`; a.click();
+};
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const body = JSON.parse(await f.text());
+    if (body.experiment && body.experiment !== DATA.experiment && !confirm(`Plik dotyczy eksperymentu „${body.experiment}”, a strona „${DATA.experiment}”. Wczytać mimo to?`)) return;
+    let n = 0;
+    for (const r of body.rankings || []) { S.r[key(r.session, r.qid)] = {ranks: r.ranks || {}, note: r.note || ""}; n++; }
+    if (body.rater && !S.rater) S.rater = body.rater;
+    save(); $("#rater").value = S.rater; render(); alert(`Wczytano oceny ${n} pytań.`);
+  } catch (err) { alert("Nie udało się wczytać pliku: " + err.message); }
+  e.target.value = "";
+};
+
+// ---------- nawigacja ----------
+function render() {
+  renderList();
+  $("#revealBtn").classList.toggle("on", reveal); $("#sumBtn").classList.toggle("on", summary);
+  summary ? renderSummary() : renderQuestion();
+}
+function move(d) {
+  const f = filtered().map(([, i]) => i); if (!f.length) return;
+  const p = f.indexOf(qIdx); qIdx = f[Math.max(0, Math.min(f.length - 1, p < 0 ? 0 : p + d))]; summary = false; render();
+  document.querySelector("nav .q.sel")?.scrollIntoView({block: "nearest"}); window.scrollTo(0, 0);
+}
+document.addEventListener("keydown", e => {
+  if (["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
+  if (["j", "ArrowRight", "ArrowDown"].includes(e.key)) { move(1); e.preventDefault(); }
+  if (["k", "ArrowLeft", "ArrowUp"].includes(e.key)) { move(-1); e.preventDefault(); }
+});
+$("#revealBtn").onclick = () => { reveal = !reveal; render(); };
+$("#sumBtn").onclick = () => { summary = !summary; render(); };
+$("#fSession").onchange = e => { sIdx = +e.target.value; qIdx = 0; summary = false; render(); };
+["#fType", "#fStatus"].forEach(s => $(s).onchange = renderList);
+$("#rater").value = S.rater; $("#rater").oninput = e => { S.rater = e.target.value.trim(); save(); };
+
+$("#title").textContent = `Ranking: ${DATA.experiment}`;
+DATA.sessions.forEach((s, i) => $("#fSession").insertAdjacentHTML("beforeend", `<option value="${i}">sesja ${esc(s.session_id)} (${s.questions.length} pyt.)</option>`));
+[...new Set(DATA.sessions.flatMap(s => s.questions.map(q => q.type)))].sort().forEach(t => $("#fType").insertAdjacentHTML("beforeend", `<option>${esc(t)}</option>`));
+const fitHeader = () => document.documentElement.style.setProperty("--hh", document.querySelector("header").offsetHeight + "px");
+addEventListener("resize", fitHeader); fitHeader();
+render();
+</script>
+</body>
+</html>
