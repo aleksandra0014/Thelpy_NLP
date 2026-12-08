@@ -101,7 +101,10 @@ PL = {
                "Korzystaj wyłącznie z informacji zawartych w przekazanym tekście; nie wymyślaj faktów i nie "
                "interpretuj ponad to, co w nim jest. Odwołuj się do tur źródłowych w formacie [tury X–Y]. "
                "Zawsze pisz po polsku, niezależnie od języka transkrypcji; w oryginalnym języku cytuj transkrypcję "
-               "tylko wtedy, gdy przytaczasz ją dosłownie."),
+               "tylko wtedy, gdy przytaczasz ją dosłownie. "
+               "Pisz poprawną, naturalną polszczyzną: dbaj o ortografię, polskie znaki, odmianę i składnię; "
+               "unikaj kalek z angielskiego i angielskich wtrętów. Nie przepisuj etykiet mówców z transkrypcji "
+               "(Therapist:, Client:) — pisz „terapeuta”, „klient”."),
     "map": ("Streść tę część sesji (tury {range}) w maksymalnie {words} słowach, w punktach. Uwzględnij: "
             "(1) konkretne fakty, które przekazuje klient, (2) uczucia i postawy klienta, (3) co robi terapeuta — "
             "pytania, odzwierciedlenia, podsumowania, sugestie, (4) wszystko, co ustalono lub zaplanowano. "

@@ -142,6 +142,7 @@ keywords:
     - Pomiń frazy ogólne, typowe dla każdej rozmowy (np. „czuć się”, „rozmawiać”), wtrącenia i fragmenty bez sensu.
     - W „candidates” podaj numery kandydatów z listy, na których opiera się temat. Nie twórz tematów spoza listy.
     - „label”: krótka etykieta po polsku, 2–5 słów, w formie rzeczownikowej (np. „konflikt z matką”, „picie alkoholu wieczorami”). Nie dopisuj szczegółów, których nie ma w kandydatach ani cytatach.
+    - Pisz „label” i „reason” poprawną polszczyzną: sprawdź pisownię każdego słowa (np. „przygnębienie”, nie „przygrębienie”), polskie znaki i odmianę. Słowa przepisane z kandydatów zachowaj w dokładnie tej samej pisowni, nie przekręcaj ich. Jeśli nie znasz słowa, użyj formy z listy kandydatów.
     - „reason”: jedno krótkie zdanie po polsku, dlaczego to temat tej sesji.
     - Kolejność: od najważniejszego tematu.
   system_en: |-
@@ -152,5 +153,6 @@ keywords:
     - Skip generic phrases typical of any conversation (e.g. "feel", "talk about"), fillers and meaningless fragments.
     - In "candidates" give the numbers of the listed candidates the topic is based on. Do not create topics that are not on the list.
     - "label": a short English label, 2–5 words, noun phrase (e.g. "conflict with mother", "drinking in the evenings"). Do not add details that are not in the candidates or quotes.
+    - Write "label" and "reason" in correct English: check the spelling of every word. Copy words taken from the candidates exactly as spelled; if unsure of a word, use its form from the candidate list.
     - "reason": one short sentence explaining why this is a topic of the session.
     - Order: most important topic first.
