@@ -262,7 +262,7 @@ def answer_question(qid: str, question: str, hits: list[dict], ctx: list[dict], 
 def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print,
                 qa_prompt: str = SETUP["qa_prompt"]) -> dict:
     """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON.
-    qa_prompt: wariant polskiego promptu QA ("v1", "v2", "v3" — config/prompts.yaml); zapisywany w setup."""
+    qa_prompt: wariant polskiego promptu QA ("v1"–"v4" — config/prompts.yaml); zapisywany w setup."""
     from ..generation.summarize import summarize
 
     out = {"setup": {**SETUP, "qa_prompt": qa_prompt}, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
