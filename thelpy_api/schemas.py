@@ -10,6 +10,7 @@ from thelpy_rag import config
 Mode = Literal["dense", "bm25", "hybrid"]
 Fusion = Literal["client", "server"]
 Analyzer = Literal["auto", "simplemma", "english", "snowball"]
+PromptVariant = Literal["v1", "v2", "v3", "v4"]     # klucze QA_PROMPTS_PL w thelpy_rag/generation/llm.py
 
 STRATEGY_HELP = (f"nazwa strategii: {', '.join(config.STRATEGIES)} "
                  f"albo własna w formacie turnsN[_ovM] / fixedN[_ovM]")
@@ -103,6 +104,9 @@ THINK_HELP = ("tryb rozumowania qwena (think): zwykle lepsze odpowiedzi, ale wol
               "rezerwa odpowiedzi rośnie o LLM_THINK_RESERVE, myślenie zwracane w polu thinking")
 LANGUAGE_HELP = ('język odpowiedzi: kod ("pl", "en", "de", ...) albo nazwa ("Polish"); puste = bez wymuszania '
                  '(model zwykle odpowiada w języku pytania / instrukcji)')
+PROMPT_VARIANT_HELP = ("wariant polskiego promptu QA (config/prompts.yaml): v1 = system_pl (domyślny), "
+                       "v2/v3/v4 = system_pl_v2/_v3/_v4 (v4 dokleja przypomnienie po pytaniu); działa tylko przy "
+                       "language=pl — dla innych języków i pustego language zawsze idzie angielski qa.system")
 
 
 class SessionSource(BaseModel):
@@ -161,6 +165,7 @@ class AskRequest(SessionSource, HybridParams):
     neighbors: int = Field(0, ge=0, description="dołącz N sąsiednich chunków z każdej strony trafienia")
     model: str = config.LLM_MODEL
     language: Optional[str] = Field(None, description=LANGUAGE_HELP)
+    prompt_variant: PromptVariant = Field("v1", description=PROMPT_VARIANT_HELP)
     think: bool = Field(False, description=THINK_HELP)
     include_prompt: bool = Field(False, description="zwróć pełny prompt (messages)")
 

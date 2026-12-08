@@ -43,6 +43,11 @@ def language_note(language: str | None) -> str:
     return LANGUAGE_NOTE.format(name=name)
 
 
+def is_polish(language: str | None) -> bool:
+    """Czy język odpowiedzi to polski ("pl", "Polish", "polski") — wtedy idą polskie prompty QA (QA_PROMPTS_PL)."""
+    return (language_name(language) or "").lower() in ("polish", "polski")
+
+
 def system_prompt(base: str, language: str | None = None) -> str:
     return base + language_note(language)
 
@@ -92,7 +97,7 @@ def build_messages(question: str, payloads: list[dict], formatter=None, language
     Dla wariantów z QA_REMINDERS_PL (v4) przypomnienie trafia na koniec wiadomości użytkownika, po pytaniu."""
     context = (formatter or format_context_turns)(payloads)
     reminder = ""
-    if (language_name(language) or "").lower() in ("polish", "polski"):
+    if is_polish(language):
         if prompt_variant not in QA_PROMPTS_PL:
             raise ValueError(f"prompt_variant={prompt_variant!r}; dostępne: {', '.join(QA_PROMPTS_PL)}")
         system, labels = QA_PROMPTS_PL[prompt_variant], ("Fragmenty", "Pytanie")

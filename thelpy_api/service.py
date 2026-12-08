@@ -19,7 +19,7 @@ from thelpy_rag import config
 from thelpy_rag.generation import keywords as kw
 from thelpy_rag.ingest.chunking import chunk_session, get_tokenizer
 from thelpy_rag.embeddings.ollama import OllamaEmbedder
-from thelpy_rag.generation.llm import generate
+from thelpy_rag.generation.llm import generate, is_polish
 from thelpy_rag.ingest.loader import iter_session_files, load_session, session_from_dict
 from thelpy_rag.pipeline import resolve_strategy
 from thelpy_rag.retrieval.search import Hit, Retriever, build_context, build_filter
@@ -360,7 +360,9 @@ def ask(req: schemas.AskRequest, res: Resources) -> dict:
     nb = (lambda h: res.retriever.neighbors(collection, h, req.neighbors)) if req.neighbors else None
     ctx = build_context(hits, nb)
 
-    out = {"question": req.question, "language": req.language, "session_id": session_id, "client_id": req.client_id,
+    out = {"question": req.question, "language": req.language,
+           "prompt_variant": req.prompt_variant if is_polish(req.language) else None,  # None = angielski qa.system
+           "session_id": session_id, "client_id": req.client_id,
            "collection": collection, "ingested": ingested, "mode": req.mode,
            **retrieval_setup(req, res, collection, flt), "topic": req.topic,
            "question_tokens": get_tokenizer().count(req.question),
@@ -370,7 +372,7 @@ def ask(req: schemas.AskRequest, res: Resources) -> dict:
                   if req.topic else "Brak pasujących fragmentów")
         return {**out, "answer": None, "detail": detail + " — LLM nie został wywołany"}
     gen = generate(req.question, ctx, model=req.model, formatter=formatter(topics), language=req.language,
-                   think=req.think)
+                   prompt_variant=req.prompt_variant, think=req.think)
     return {**out, **llm_result(gen, req.include_prompt)}
 
 
