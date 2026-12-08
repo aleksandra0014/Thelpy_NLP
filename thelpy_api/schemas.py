@@ -9,9 +9,16 @@ from thelpy_rag import config
 
 Mode = Literal["dense", "bm25", "hybrid"]
 Fusion = Literal["client", "server"]
+Analyzer = Literal["auto", "simplemma", "english", "snowball"]
 
 STRATEGY_HELP = (f"nazwa strategii: {', '.join(config.STRATEGIES)} "
                  f"albo własna w formacie turnsN[_ovM] / fixedN[_ovM]")
+ANALYZER_HELP = ("analizator BM25 przy wgrywaniu: auto = według języka sesji (pl -> simplemma: polskie stopwords + "
+                 "lematy; en -> english: angielskie stopwords + Snowball), simplemma, english albo snowball "
+                 "(BM25_STOPWORDS + BM25_STEMMER z .env); puste = BM25_ANALYZER z .env (domyślnie auto). "
+                 "Każda sesja pamięta swój analizator, zapytania kodowane są analizatorami sesji w zakresie filtra.")
+SESSION_LANGUAGE_HELP = ('język transkrypcji sesji: "pl" / "en" (albo "polski", "English"); wybiera analizator BM25 '
+                         "przy bm25_analyzer=auto; puste = wykryj z tekstu sesji")
 TOPIC_HELP = ("szukaj tylko w chunkach z tym tematem albo podtematem (klucz z thelpy_topics/taxonomy.py, "
               "np. social, friends, alcohol; kolekcja musi być wgrana z topics=true)")
 
@@ -31,9 +38,16 @@ class IngestRequest(BaseModel):
     sessions: list[dict[str, Any]] = Field(default_factory=list,
                                            description="sesje w formacie thelpy_rag/ingest/loader.py")
     strategies: list[str] = Field(default_factory=lambda: list(config.STRATEGIES), description=STRATEGY_HELP)
+    bm25_analyzer: Optional[Analyzer] = Field(None, description=ANALYZER_HELP)
+    session_language: Optional[str] = Field(None, description=SESSION_LANGUAGE_HELP)
     dry_run: bool = Field(False, description="tylko statystyki chunków, bez zapisu")
     show: int = Field(0, ge=0, description="przy dry_run: zwróć N pierwszych chunków każdej strategii")
     topics: bool = Field(False, description="dodaj tematy do chunków (tematy muszą być w turach pliku sesji; Thelpy ich nie liczy, tylko agreguje)")
+
+    @field_validator("bm25_analyzer", "session_language", mode="before")
+    @classmethod
+    def _blank_analyzer(cls, v):
+        return None if isinstance(v, str) and not v.strip() else v
 
     @model_validator(mode="after")
     def _need_input(self):
@@ -43,13 +57,39 @@ class IngestRequest(BaseModel):
 
 
 # --- search / ask ------------------------------------------------------------
-class SearchRequest(BaseModel):
+def _blank_to_none(v):
+    """Swagger (/docs) wysyła puste "" i {} dla nieużywanych pól — traktuj je jak niepodane."""
+    return None if v in ("", {}) or (isinstance(v, str) and not v.strip()) else v
+
+
+class HybridParams(BaseModel):
+    """Parametry fuzji dla mode=hybrid (w innych trybach ignorowane); puste = wartości z .env.
+    Ustawienie z ewaluacji (notebooks/hybrid_eval.ipynb): rrf_k=10, w_bm25=0.3, prefetch=50."""
+    fusion: Fusion = Field("client", description="hybrid: RRF liczone lokalnie (ważone RRF z ewaluacji) albo w "
+                                                 "Qdrancie (jedno zapytanie, tylko zwykłe RRF: w_bm25 musi być 0.5)")
+    rrf_k: Optional[float] = Field(None, gt=0, description=f"stała k w RRF (domyślnie RRF_K={config.RRF_K}; "
+                                                         "przy fusion=server musi być całkowita)")
+    w_bm25: Optional[float] = Field(None, ge=0, le=1,
+                                    description="waga gałęzi BM25 w ważonym RRF, dense dostaje 1 - w_bm25; "
+                                                f"0.5 = zwykłe RRF (domyślnie RRF_W_BM25={config.RRF_W_BM25})")
+    prefetch: Optional[int] = Field(None, ge=1, le=1000, description="kandydaci z każdej gałęzi przed fuzją "
+                                                                     f"(domyślnie PREFETCH_LIMIT={config.PREFETCH_LIMIT})")
+
+    @field_validator("rrf_k", "w_bm25", "prefetch", mode="before")
+    @classmethod
+    def _blank_param(cls, v):
+        return _blank_to_none(v)
+
+    def hybrid_kw(self) -> dict:
+        return {"fusion": self.fusion, "rrf_k": self.rrf_k, "w_bm25": self.w_bm25, "prefetch_limit": self.prefetch}
+
+
+class SearchRequest(HybridParams):
     """scripts/search.py"""
     query: str
     strategy: str = Field("turns4", description=STRATEGY_HELP)
     mode: Mode = "hybrid"
     k: int = Field(5, ge=1, le=100)
-    fusion: Fusion = Field("client", description="hybrid: RRF liczone lokalnie albo w Qdrancie")
     session: Optional[str] = None
     client: Optional[str] = None
     role: Optional[str] = None
@@ -63,11 +103,6 @@ THINK_HELP = ("tryb rozumowania qwena (think): zwykle lepsze odpowiedzi, ale wol
               "rezerwa odpowiedzi rośnie o LLM_THINK_RESERVE, myślenie zwracane w polu thinking")
 LANGUAGE_HELP = ('język odpowiedzi: kod ("pl", "en", "de", ...) albo nazwa ("Polish"); puste = bez wymuszania '
                  '(model zwykle odpowiada w języku pytania / instrukcji)')
-
-
-def _blank_to_none(v):
-    """Swagger (/docs) wysyła puste "" i {} dla nieużywanych pól — traktuj je jak niepodane."""
-    return None if v in ("", {}) or (isinstance(v, str) and not v.strip()) else v
 
 
 class SessionSource(BaseModel):
@@ -84,9 +119,11 @@ class SessionSource(BaseModel):
     session_id: Optional[str] = Field(None, description="filtr: jedna sesja (przy file / session brany z pliku)")
     strategy: str = Field("turns8", description=STRATEGY_HELP)
     topics: bool = Field(False, description="wgraj sesję z tematami i pokaż tematy LLM-owi")
+    bm25_analyzer: Optional[Analyzer] = Field(None, description=ANALYZER_HELP)
+    session_language: Optional[str] = Field(None, description=SESSION_LANGUAGE_HELP)
     topic: Optional[str] = Field(None, description=TOPIC_HELP + "; włącza topics")
 
-    @field_validator("file", "session", "session_id", "topic", mode="before")
+    @field_validator("file", "session", "session_id", "topic", "bm25_analyzer", "session_language", mode="before")
     @classmethod
     def _empty_is_none(cls, v):
         return _blank_to_none(v)
@@ -112,7 +149,7 @@ class SingleSessionSource(SessionSource):
         return self
 
 
-class AskRequest(SessionSource):
+class AskRequest(SessionSource, HybridParams):
     """Pytanie + odpowiedź LLM ze źródłami: opcjonalne wgranie sesji, potem wyszukanie po filtrach."""
     question: str
     client_id: Optional[str] = Field(None, description="filtr: wszystkie sesje jednego klienta")
@@ -121,7 +158,6 @@ class AskRequest(SessionSource):
     date_to: Optional[str] = Field(None, description="ISO data/czas, filtr session_at <=")
     mode: Mode = "dense"
     k: int = Field(5, ge=1, le=100, description="liczba trafień (fragmentów) przekazanych do LLM")
-    fusion: Fusion = Field("client", description="hybrid: RRF liczone lokalnie albo w Qdrancie")
     neighbors: int = Field(0, ge=0, description="dołącz N sąsiednich chunków z każdej strony trafienia")
     model: str = config.LLM_MODEL
     language: Optional[str] = Field(None, description=LANGUAGE_HELP)
@@ -154,7 +190,8 @@ class SummarizeSessionRequest(SingleSessionSource):
 
 
 class SessionKeywordsRequest(SingleSessionSource):
-    """scripts/session_keywords.py — keywordy sesji bez LLM: hasła ze słownika + wolne frazy (KeyBERT-style)."""
+    """scripts/session_keywords.py — keywordy sesji: hasła ze słownika + wolne frazy (KeyBERT-style),
+    opcjonalnie (llm=true) tematy wybrane i nazwane przez LLM spośród tych kandydatów."""
     top_n: int = Field(10, ge=1, le=200, description="ile haseł ze słownika zwrócić")
     free_top_n: int = Field(10, ge=0, le=100, description="ile wolnych fraz zwrócić (0 = pomiń, szybciej)")
     diversity: float = Field(0.5, ge=0.0, le=1.0, description="MMR dla wolnych fraz: 0 = sama trafność, "
@@ -166,15 +203,25 @@ class SessionKeywordsRequest(SingleSessionSource):
                                                "obniża hasła i frazy typowe dla każdej rozmowy")
     language: Optional[str] = Field(None, description='język SESJI: "pl" / "en" (albo "Polish", "polski"); '
                                     "wybiera stemmer, stopwords i nazwy haseł do embeddingu; puste = wykryj z tekstu")
+    llm: bool = Field(False, description="hybryda KeyBERT + LLM: dodatkowo `topics` — LLM wybiera, scala i nazywa tematy "
+                                         "spośród kandydatów (każdy temat musi wskazać kandydatów z listy); "
+                                         "false = bez LLM, wynik jak dotąd")
+    llm_top_n: int = Field(10, ge=1, le=30, description="(llm) ile tematów najwyżej")
+    llm_candidates: int = Field(30, ge=0, le=80, description="(llm) ile wolnych fraz KeyBERT dać LLM-owi jako kandydatów")
 
     @field_validator("vocab_file", "language", mode="before")
     @classmethod
     def _empty_vocab(cls, v):
         return None if isinstance(v, str) and not v.strip() else v
 
+    @property
+    def session_language_fallback(self) -> Optional[str]:
+        """Tu language to język sesji — użyj go też do wyboru analizatora BM25 przy wgrywaniu."""
+        return self.language
+
 
 # --- benchmark / evaluate ----------------------------------------------------
-class BenchmarkRequest(BaseModel):
+class BenchmarkRequest(HybridParams):
     """scripts/benchmark_session.py"""
     session: str = Field(..., description="session_id w Qdrancie, np. 64")
     benchmark_path: Optional[str] = Field(None, description="plik JSON benchmarku na serwerze")
@@ -196,7 +243,7 @@ class BenchmarkRequest(BaseModel):
         return self
 
 
-class EvaluateRequest(BaseModel):
+class EvaluateRequest(HybridParams):
     """scripts/evaluate.py"""
     queries_path: Optional[str] = Field(None, description="plik JSONL z pytaniami na serwerze")
     queries: list[dict[str, Any]] = Field(default_factory=list,

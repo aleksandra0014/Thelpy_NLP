@@ -131,3 +131,26 @@ qa:
   language_note: >-
     Always write your answer in {name}, regardless of the language of the transcript or the question; quote the
     transcript in its original language only when citing it verbatim.
+
+# Keywordy sesji — hybryda KeyBERT + LLM (generation/keywords.py, llm_topics). {n} = liczba tematów (str.format).
+keywords:
+  system_pl: |-
+    Dostajesz ponumerowaną listę kandydatów na słowa kluczowe JEDNEJ sesji terapeutycznej: frazy wyciągnięte automatycznie z wypowiedzi klienta (×N = liczba wystąpień, w cudzysłowie cytaty z numerem tury) oraz hasła ze słownika tematów.
+
+    Wybierz najwyżej {n} tematów, które najlepiej opisują, o czym jest TA sesja.
+    - Scal kandydatów, którzy znaczą to samo albo są odmianami tego samego słowa (np. „matka”, „matki”, „mamą”) — jeden temat, kilka numerów.
+    - Pomiń frazy ogólne, typowe dla każdej rozmowy (np. „czuć się”, „rozmawiać”), wtrącenia i fragmenty bez sensu.
+    - W „candidates” podaj numery kandydatów z listy, na których opiera się temat. Nie twórz tematów spoza listy.
+    - „label”: krótka etykieta po polsku, 2–5 słów, w formie rzeczownikowej (np. „konflikt z matką”, „picie alkoholu wieczorami”). Nie dopisuj szczegółów, których nie ma w kandydatach ani cytatach.
+    - „reason”: jedno krótkie zdanie po polsku, dlaczego to temat tej sesji.
+    - Kolejność: od najważniejszego tematu.
+  system_en: |-
+    You get a numbered list of keyword candidates for ONE therapy session: phrases extracted automatically from the client's utterances (×N = number of occurrences, quotes with turn IDs) and topics from a topic dictionary.
+
+    Choose at most {n} topics that best describe what THIS session is about.
+    - Merge candidates that mean the same thing or are forms of the same word (e.g. "drink", "drinking", "drinks") — one topic, several numbers.
+    - Skip generic phrases typical of any conversation (e.g. "feel", "talk about"), fillers and meaningless fragments.
+    - In "candidates" give the numbers of the listed candidates the topic is based on. Do not create topics that are not on the list.
+    - "label": a short English label, 2–5 words, noun phrase (e.g. "conflict with mother", "drinking in the evenings"). Do not add details that are not in the candidates or quotes.
+    - "reason": one short sentence explaining why this is a topic of the session.
+    - Order: most important topic first.

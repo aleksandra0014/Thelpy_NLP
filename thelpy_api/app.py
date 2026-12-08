@@ -208,12 +208,15 @@ def read_json_upload(f: UploadFile) -> dict:
 def ingest_upload(request: Request, files: list[UploadFile] = File(..., description="pliki .json sesji"),
                   strategies: Optional[list[str]] = Form(None, description="puste = wszystkie; "
                                                          + schemas.STRATEGY_HELP),
-                  topics: bool = Form(False), dry_run: bool = Form(False), show: int = Form(0)):
+                  topics: bool = Form(False), dry_run: bool = Form(False), show: int = Form(0),
+                  bm25_analyzer: Optional[str] = Form(None, description=schemas.ANALYZER_HELP),
+                  session_language: Optional[str] = Form(None, description=schemas.SESSION_LANGUAGE_HELP)):
     """To samo co /ingest, ale z plikami wysłanymi jako multipart/form-data."""
     strategies = [s for s in (strategies or []) if s.strip()] or list(config.STRATEGIES)
     sessions = [read_json_upload(f) for f in files]
     body = schemas.IngestRequest(sessions=sessions, strategies=strategies, topics=topics,
-                                 dry_run=dry_run, show=show)
+                                 dry_run=dry_run, show=show, bm25_analyzer=bm25_analyzer or None,
+                                 session_language=session_language or None)
     return service.ingest(body, res(request))
 
 
@@ -240,8 +243,9 @@ def summarize_session(body: schemas.SummarizeSessionRequest, request: Request):
 
 @app.post("/session-keywords", tags=["query"])
 def session_keywords(body: schemas.SessionKeywordsRequest, request: Request):
-    """scripts/session_keywords.py — (wgranie, jak w /ask) keywordy sesji bez LLM: hasła ze słownika (dosłowne trafienia +
-    podobieństwo embeddingów do chunków) oraz wolne frazy z transkryptu (KeyBERT-style, MMR)."""
+    """scripts/session_keywords.py — (wgranie, jak w /ask) keywordy sesji: hasła ze słownika (dosłowne trafienia +
+    podobieństwo embeddingów do chunków) oraz wolne frazy z transkryptu (KeyBERT-style, MMR). Z `llm: true` dodatkowo
+    `topics`: LLM wybiera, scala i nazywa tematy spośród tych kandydatów (tylko oparte na kandydatach z listy)."""
     return service.session_keywords(body, res(request))
 
 

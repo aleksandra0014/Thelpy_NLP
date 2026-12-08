@@ -6,6 +6,9 @@ A. Słownik (data/keywords.yaml): dla każdego hasła dwa sygnały
                     (patrz semantic_scores), agregowany po najlepszych chunkach.
 B. Wolne frazy (KeyBERT-style): n-gramy z wypowiedzi klienta, ranking po podobieństwie do
    wektora sesji (średnia wektorów chunków) + MMR dla różnorodności.
+C. (opcjonalnie, llm=True) hybryda: kandydaci z A i B z cytatami i turami -> LLM wybiera do N tematów,
+   scala odmiany/duplikaty i nadaje etykiety; temat bez numerów kandydatów z listy jest odrzucany,
+   a tury i liczby wystąpień liczy kod, nie LLM.
 
 Język sesji (language="pl" / "en" / None = wykryj) wybiera stemmer, stopwords, wtrącenia i tekst
 hasła do embeddingu (patrz LANGS).
@@ -13,16 +16,20 @@ hasła do embeddingu (patrz LANGS).
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import requests
 import yaml
 
 from .. import config
-from ..embeddings.sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE, get_stemmer
+from ..prompts import prompts
+from .llm import PromptTooLongError, chat, check_prompt_fits
+from ..embeddings.sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE, detect_language, get_stemmer
 
 # wtrącenia rozmowy, które nie są keywordami (dokładane do stopwords przy wolnych frazach)
 FILLERS_EN = set("""
@@ -75,12 +82,6 @@ def resolve_lang(language: str | None, texts: list[str] | None = None) -> Lang:
     return LANGS[detect_language(texts) if texts else DEFAULT_LANG]
 
 
-def detect_language(texts: list[str]) -> str:
-    """Prosta heurystyka: który zestaw stopwords pokrywa więcej tokenów (+ polskie znaki diakrytyczne)."""
-    toks = TOKEN_RE.findall(" ".join(texts).lower())
-    pl = sum(t in POLISH_STOPWORDS for t in toks) + sum(any(c in "ąćęłńóśźż" for c in t) for t in toks)
-    en = sum(t in ENGLISH_STOPWORDS for t in toks)
-    return "pl" if pl > en else "en"
 CLIENT_ROLES = ("Client:", "Patient:")
 LINE_RE = re.compile(r"^([A-Z][\w ]{0,20}):\s?", re.MULTILINE)
 
@@ -320,16 +321,166 @@ def extract_free(payloads: list[dict], embedder, top_n: int = 10, diversity: flo
     return out
 
 
+# --- C. hybryda: LLM wybiera i nazywa tematy spośród kandydatów ------------------------
+def utterances(payload: dict, roles: tuple[str, ...] | None) -> list[tuple[str, str]]:
+    """(ID tury, tekst) wypowiedzi mówiących `roles` (None = wszystkich) z chunka. ID z turn_ids, gdy linie
+    z etykietą odpowiadają turom 1:1 (strategia "turns"); inaczej zakres tur całego chunka."""
+    lines: list[tuple[str, list[str]]] = []
+    for line in payload["text"].splitlines():
+        m = LINE_RE.match(line)
+        if m:
+            lines.append((f"{m.group(1)}:", [line[m.end():]]))
+        elif lines:
+            lines[-1][1].append(line)
+    ids = payload.get("turn_ids") or []
+    fallback = turn_ranges([payload])[0]
+    aligned = len(lines) == len(ids)
+    return [(ids[i] if aligned else fallback, " ".join(parts).strip())
+            for i, (label, parts) in enumerate(lines) if roles is None or label in roles]
+
+
+def _turn_key(turn: str) -> tuple[int, str]:
+    m = re.search(r"\d+", turn)
+    return (int(m.group()) if m else 0, turn)
+
+
+def _quote(text: str, want: set[str], lang: Lang, max_words: int) -> str:
+    """Wycinek ~max_words słów wokół pierwszego słowa frazy."""
+    words = text.split()
+    if len(words) <= max_words:
+        return text
+    hit = next((i for i, w in enumerate(words) if want & set(terms(w, lang))), 0)
+    start = max(0, min(hit - max_words // 3, len(words) - max_words))
+    cut = " ".join(words[start:start + max_words])
+    return ("… " if start else "") + cut + (" …" if start + max_words < len(words) else "")
+
+
+def candidate_evidence(phrase: str, lines: list[tuple[str, str]], lang: Lang,
+                       max_quotes: int = 2, max_words: int = 25) -> dict:
+    """Tury z wypowiedziami zawierającymi wszystkie słowa frazy (po stemmingu) + do max_quotes cytatów."""
+    want = set(terms(phrase, lang))
+    turns, quotes = [], []
+    for tid, text in lines:
+        if want and want <= set(terms(text, lang)):
+            if tid not in turns:
+                turns.append(tid)
+            if len(quotes) < max_quotes:
+                quotes.append({"turn": tid, "text": _quote(text, want, lang, max_words)})
+    return {"turns": turns, "quotes": quotes}
+
+
+def build_candidates(payloads: list[dict], free: list[dict], vocab_rows: list[dict], lang: Lang,
+                     client_only: bool = True) -> list[dict]:
+    """Lista kandydatów dla LLM (numeracja od 1 = pozycja na liście): wolne frazy z cytatami + hasła słownika."""
+    roles = CLIENT_ROLES if client_only else None
+    lines = [u for p in payloads for u in utterances(p, roles)]
+    cands = []
+    for r in free:
+        ev = candidate_evidence(r["phrase"], lines, lang)
+        cands.append({"phrase": r["phrase"], "source": "free", "count": r["count"], **ev})
+    for r in vocab_rows:
+        cands.append({"phrase": r["keyword"] if lang.use_key else r["label"], "source": "vocab",
+                      "count": r["lexical_hits"], "turns": r["turns"], "quotes": [], "category": r["category"]})
+    return cands
+
+
+def format_candidates(cands: list[dict], lang: Lang) -> str:
+    pl = lang.code == "pl"
+    head = "Kandydaci:" if pl else "Candidates:"
+    rows = []
+    for i, c in enumerate(cands, 1):
+        if c["source"] == "vocab":
+            where = ", ".join(c["turns"][:3]) or "-"
+            rows.append(f"[{i}] ({'hasło ze słownika' if pl else 'dictionary topic'}, {c['category']}) {c['phrase']} "
+                        f"— {'tury' if pl else 'turns'} {where}")
+        else:
+            quotes = "; ".join(f"„{q['text']}” ({q['turn']})" for q in c["quotes"])
+            rows.append(f"[{i}] {c['phrase']} ×{c['count']}" + (f" — {quotes}" if quotes else ""))
+    return head + "\n" + "\n".join(rows)
+
+
+def topics_schema(top_n: int) -> dict:
+    return {"type": "object", "required": ["topics"], "properties": {"topics": {
+        "type": "array", "maxItems": top_n, "items": {
+            "type": "object", "required": ["label", "candidates", "reason"],
+            "properties": {"label": {"type": "string"},
+                           "candidates": {"type": "array", "items": {"type": "integer"}},
+                           "reason": {"type": "string"}}}}}}
+
+
+def validate_topics(raw, cands: list[dict], top_n: int) -> tuple[list[dict], dict]:
+    """Ugruntowanie odpowiedzi LLM: numery spoza listy są odrzucane, temat bez poprawnego numeru też.
+    Tury i liczby wystąpień tematu liczone z kandydatów, nie brane od LLM."""
+    topics, bad_ids, bad_topics = [], 0, 0
+    for t in raw if isinstance(raw, list) else []:
+        t = t if isinstance(t, dict) else {}
+        label = str(t.get("label") or "").strip()
+        ids = []
+        for i in t.get("candidates") or []:
+            if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= len(cands):
+                if i not in ids:
+                    ids.append(i)
+            else:
+                bad_ids += 1
+        if not label or not ids:
+            bad_topics += 1
+            continue
+        members = [cands[i - 1] for i in ids]
+        turns = sorted({tid for m in members for tid in m["turns"]}, key=_turn_key)
+        topics.append({"label": label, "candidates": [m["phrase"] for m in members],
+                       "sources": sorted({m["source"] for m in members}), "turns": turns,
+                       "count": sum(m["count"] for m in members), "reason": str(t.get("reason") or "").strip()})
+        if len(topics) == top_n:
+            break
+    return topics, {"dropped_ids": bad_ids, "dropped_topics": bad_topics}
+
+
+def llm_topics(cands: list[dict], lang: Lang, top_n: int = 10, model: str = config.LLM_MODEL,
+               url: str = config.OLLAMA_URL, num_ctx: int = config.LLM_NUM_CTX, seed: int | None = 0) -> dict:
+    """Jedno wywołanie LLM (structured output) -> {topics, topics_meta}. Błąd LLM nie przerywa wyniku:
+    topics = [] i topics_meta["error"] (wolne frazy i hasła słownika zostają w odpowiedzi)."""
+    meta = {"model": model, "n_candidates": len(cands)}
+    if not cands:
+        return {"topics": [], "topics_meta": {**meta, "error": "brak kandydatów"}}
+    messages = [{"role": "system", "content": prompts("keywords")[f"system_{lang.code}"].format(n=top_n)},
+                {"role": "user", "content": format_candidates(cands, lang)}]
+    try:
+        check_prompt_fits(messages, num_ctx)
+        r = chat(messages, model=model, url=url, temperature=0.0, num_ctx=num_ctx, num_predict=1024,
+                 format=topics_schema(top_n), seed=seed)
+        raw = json.loads(r["answer"])["topics"]
+    except (PromptTooLongError, requests.RequestException, json.JSONDecodeError, KeyError, TypeError) as e:
+        return {"topics": [], "topics_meta": {**meta, "error": f"{type(e).__name__}: {e}"[:300]}}
+    topics, dropped = validate_topics(raw, cands, top_n)
+    meta.update(dropped, prompt_tokens=r["prompt_tokens"], answer_tokens=r["answer_tokens"])
+    if not topics:
+        meta["error"] = "LLM nie zwrócił tematów opartych na kandydatach z listy"
+    return {"topics": topics, "topics_meta": meta}
+
+
 # --- całość ------------------------------------------------------------------------------
 def session_keywords(payloads: list[dict], embedder, vocab: list[Keyword] | None = None,
                      background: np.ndarray | None = None, top_n: int = 10, free_top_n: int = 10,
-                     diversity: float = 0.5, client_only: bool = True, language: str | None = None) -> dict:
-    """language: język SESJI ("pl", "en", "Polish", ...); None = wykryj z tekstu chunków."""
+                     diversity: float = 0.5, client_only: bool = True, language: str | None = None,
+                     llm: bool = False, llm_top_n: int = 10, llm_candidates: int = 30,
+                     llm_vocab: int = 10, model: str = config.LLM_MODEL) -> dict:
+    """language: język SESJI ("pl", "en", "Polish", ...); None = wykryj z tekstu chunków.
+    llm=True: dodatkowo `topics` — do llm_top_n tematów wybranych przez LLM spośród llm_candidates wolnych fraz
+    (szerzej, diversity 0.3) i llm_vocab najlepszych haseł słownika. llm=False: wynik bez zmian, bez LLM."""
     vocab = vocab or load_vocab()
     lang = resolve_lang(language, [p["text"] for p in payloads])
     vocab_vecs = vocab_matrix(vocab, embedder, lang)
-    return {"language": lang.code, "language_detected": not (language and language.strip()),
-            "vocab": score_vocab(payloads, vocab, vocab_vecs, background, top_n=top_n, lang=lang),
-            "free": extract_free(payloads, embedder, top_n=free_top_n, diversity=diversity,
-                                 client_only=client_only, background=background, lang=lang) if free_top_n else [],
-            "vocab_size": len(vocab), "background_chunks": 0 if background is None else len(background)}
+    vocab_rows = score_vocab(payloads, vocab, vocab_vecs, background, top_n=max(top_n, llm_vocab if llm else 0),
+                             lang=lang)
+    out = {"language": lang.code, "language_detected": not (language and language.strip()),
+           "vocab": vocab_rows[:top_n],
+           "free": extract_free(payloads, embedder, top_n=free_top_n, diversity=diversity,
+                                client_only=client_only, background=background, lang=lang) if free_top_n else [],
+           "vocab_size": len(vocab), "background_chunks": 0 if background is None else len(background)}
+    if llm:
+        free = extract_free(payloads, embedder, top_n=llm_candidates, diversity=0.3, client_only=client_only,
+                            background=background, lang=lang) if llm_candidates else []
+        cands = build_candidates(payloads, free, [r for r in vocab_rows[:llm_vocab] if r["score"] > 0], lang,
+                                 client_only=client_only)
+        out.update(llm_topics(cands, lang, top_n=llm_top_n, model=model))
+    return out

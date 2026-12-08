@@ -24,7 +24,9 @@ from thelpy_rag.ingest.loader import iter_session_files, load_session, session_f
 from thelpy_rag.pipeline import resolve_strategy
 from thelpy_rag.retrieval.search import Hit, Retriever, build_context, build_filter
 from thelpy_rag.embeddings.sparse import BM25Encoder
-from thelpy_rag.retrieval.store import create_collection, delete_session, get_client, upsert_chunks
+from thelpy_rag.retrieval.store import (create_collection, delete_session, ensure_analyzer_index, get_client,
+                                        upsert_chunks)
+from thelpy_rag.embeddings.sparse import choose_analyzer
 from thelpy_rag.generation.summarize import fetch_chunks, summarize
 from thelpy_topics import integration, taxonomy
 
@@ -124,6 +126,25 @@ def require_topics(files: list[Path]) -> list[Path]:
 
 def topic_note(payload: dict) -> str | None:
     return integration.topic_note(payload) or None if payload.get("topic_labels") else None
+
+
+def retrieval_setup(req: schemas.HybridParams, res: Resources, collection: str | None = None, flt=None) -> dict:
+    """Efektywne ustawienia wyszukiwania (puste pola zapytania -> wartości z config) do odpowiedzi.
+    bm25_analyzers: analizatory, którymi zakodowano zapytanie (te, którymi wgrano sesje w zakresie filtra)."""
+    out = {}
+    if collection and getattr(req, "mode", "hybrid") != "dense":
+        out["bm25_analyzers"] = res.retriever.analyzers(collection, flt)
+    if getattr(req, "mode", "hybrid") == "hybrid":
+        out["fusion"] = {"method": req.fusion, "rrf_k": config.RRF_K if req.rrf_k is None else req.rrf_k,
+                         "w_bm25": config.RRF_W_BM25 if req.w_bm25 is None else req.w_bm25,
+                         "prefetch": req.prefetch or config.PREFETCH_LIMIT}
+    return out
+
+
+def flat_setup(setup: dict) -> dict:
+    """{"fusion": {"rrf_k": 10}} -> {"fusion_rrf_k": 10} (arkusz config w Excelu)."""
+    fusion = setup.get("fusion") or {}
+    return {**{k: v for k, v in setup.items() if k != "fusion"}, **{f"fusion_{k}": v for k, v in fusion.items()}}
 
 
 def hit_dict(h: Hit, score_name: str = "score") -> dict:
@@ -237,8 +258,11 @@ def ingest(req: schemas.IngestRequest, res: Resources) -> dict:
     dim, sessions = None, []
     for path in files:
         session = load(path)
+        analyzer, language = choose_analyzer([t.text for t in session.turns], req.bm25_analyzer,
+                                             req.session_language)
         entry = {"session_id": session.session_id, "file": str(path), "n_turns": len(session.turns),
-                 "source_version": session.source_version, "strategies": []}
+                 "source_version": session.source_version, "language": language, "bm25_analyzer": analyzer,
+                 "strategies": []}
         for s in strategies:
             chunks = chunk(session, s)
             sizes = [c.n_tokens for c in chunks]
@@ -255,15 +279,18 @@ def ingest(req: schemas.IngestRequest, res: Resources) -> dict:
                 dim = dim or res.embedder.dimension()
                 create_collection(res.client, name, dim)
                 row["collection_created"] = True
-            elif req.topics:
-                integration.ensure_indexes(res.client, name)  # kolekcja sprzed tematów: dołóż indeksy
+            else:
+                ensure_analyzer_index(res.client, name)          # kolekcja sprzed pola bm25_analyzer
+                if req.topics:
+                    integration.ensure_indexes(res.client, name)  # kolekcja sprzed tematów: dołóż indeksy
 
             texts = [c.text for c in chunks]
             dense = res.embedder.embed_documents(texts)
-            sparse = [res.bm25.encode_document(t) for t in texts]
+            sparse = [res.retriever.encoder(analyzer).encode_document(t) for t in texts]
             delete_session(res.client, name, session.session_id)
             row["collection"] = name
-            row["points"] = upsert_chunks(res.client, name, session, chunks, dense, sparse)
+            row["points"] = upsert_chunks(res.client, name, session, chunks, dense, sparse,
+                                          bm25_analyzer=analyzer)
             entry["strategies"].append(row)
         sessions.append(entry)
     return {"dry_run": req.dry_run, "topics": req.topics, "warnings": warnings, "sessions": sessions}
@@ -275,8 +302,7 @@ def search(req: schemas.SearchRequest, res: Resources) -> dict:
     collection = config.collection_name(strategy)
     require_collection(res, collection)
     flt = apply_topic(build_filter(req.session, req.client, req.role, req.date_from, req.date_to), req.topic)
-    kw = {"fusion": req.fusion} if req.mode == "hybrid" else {}
-    hits = res.retriever.search(collection, req.query, req.mode, req.k, flt, **kw)
+    hits = res.retriever.search(collection, req.query, req.mode, req.k, flt, **req.hybrid_kw())
 
     out = []
     for h in hits:
@@ -284,7 +310,8 @@ def search(req: schemas.SearchRequest, res: Resources) -> dict:
         if req.neighbors:
             d["neighbors"] = res.retriever.neighbors(collection, h, req.neighbors)
         out.append(d)
-    return {"collection": collection, "mode": req.mode, "topic": req.topic, "count": len(out), "hits": out}
+    return {"collection": collection, "mode": req.mode, **retrieval_setup(req, res, collection, flt),
+            "topic": req.topic, "count": len(out), "hits": out}
 
 
 # --- wejście sesji (wspólne dla ask / summarize_session / session_keywords) --------
@@ -307,7 +334,10 @@ def resolve_source(req: schemas.SessionSource, res: Resources) -> tuple[str | No
         session_id = file_sid
         if not req.skip_ingest:
             ingest(schemas.IngestRequest(paths=[str(path)], strategies=[strategy],
-                                         topics=req.topics or bool(req.topic)), res)
+                                         topics=req.topics or bool(req.topic),
+                                         bm25_analyzer=req.bm25_analyzer,
+                                         session_language=req.session_language
+                                         or getattr(req, "session_language_fallback", None)), res)
             ingested = True
 
     require_collection(res, collection)
@@ -324,15 +354,15 @@ def ask(req: schemas.AskRequest, res: Resources) -> dict:
     topics = req.topics or bool(req.topic)
     session_id, collection, ingested = resolve_source(req, res)
     flt = apply_topic(build_filter(session_id, req.client_id, req.role, req.date_from, req.date_to), req.topic)
-    kw = {"fusion": req.fusion} if req.mode == "hybrid" else {}
-    hits = res.retriever.search(collection, req.question, req.mode, req.k, flt, **kw)
+    hits = res.retriever.search(collection, req.question, req.mode, req.k, flt, **req.hybrid_kw())
 
     # kontekst: trafienia z rangą/score (+ ewentualnie sąsiedzi), bez duplikatów, w porządku chronologicznym
     nb = (lambda h: res.retriever.neighbors(collection, h, req.neighbors)) if req.neighbors else None
     ctx = build_context(hits, nb)
 
     out = {"question": req.question, "language": req.language, "session_id": session_id, "client_id": req.client_id,
-           "collection": collection, "ingested": ingested, "mode": req.mode, "topic": req.topic,
+           "collection": collection, "ingested": ingested, "mode": req.mode,
+           **retrieval_setup(req, res, collection, flt), "topic": req.topic,
            "question_tokens": get_tokenizer().count(req.question),
            "hits": [{"score": h.score, **source(h.payload), "text": h.payload["text"]} for h in hits], "sources": [source(p) for p in ctx]}
     if not ctx:
@@ -369,7 +399,7 @@ def summarize_session(req: schemas.SummarizeSessionRequest, res: Resources) -> d
 
 # --- session_keywords (scripts/session_keywords.py) -----------------------------
 def session_keywords(req: schemas.SessionKeywordsRequest, res: Resources) -> dict:
-    """Wszystkie chunki sesji z wektorami (z Qdrant, bez ponownego embeddingu) -> keywordy, bez LLM."""
+    """Wszystkie chunki sesji z wektorami (z Qdrant, bez ponownego embeddingu) -> keywordy; LLM tylko przy req.llm."""
     session_id, collection, ingested = resolve_source(req, res)
     flt = apply_topic(build_filter(session_id=session_id), req.topic)
     payloads = fetch_chunks(res.client, collection, flt, with_vectors=True)
@@ -382,7 +412,8 @@ def session_keywords(req: schemas.SessionKeywordsRequest, res: Resources) -> dic
     background = kw.background_vectors(res.client, collection) if req.background else None
     result = kw.session_keywords(payloads, res.embedder, vocab=vocab, background=background, top_n=req.top_n,
                                  free_top_n=req.free_top_n, diversity=req.diversity, client_only=req.client_only,
-                                 language=req.language)
+                                 language=req.language, llm=req.llm, llm_top_n=req.llm_top_n,
+                                 llm_candidates=req.llm_candidates)
     return {**out, **result}
 
 
@@ -406,9 +437,10 @@ def benchmark(req: schemas.BenchmarkRequest, res: Resources):
 
     df, frag, summary = run_benchmark(data["questions"], req.session, strategy, req.mode, req.k,
                                       req.context_order, req.model, retriever=res.retriever, flt=flt,
-                                      formatter=formatter(topics), log=None)
+                                      formatter=formatter(topics), log=None, search_kw=req.hybrid_kw())
     cfg = config_frame(benchmark=req.benchmark_path or "(w zapytaniu)", session_id=req.session,
-                       collection=collection, mode=req.mode, k=req.k, context_order=req.context_order,
+                       collection=collection, mode=req.mode, **flat_setup(retrieval_setup(req, res, collection, flt)),
+                       k=req.k, context_order=req.context_order,
                        llm_model=req.model, topics=topics, topic=req.topic or "")
     frames = {"results": df, "fragments": frag, "config": cfg, "summary": summary}
     default_name = f"benchmark_{req.session}_{strategy}_{req.mode}_k{req.k}_{req.context_order}.xlsx"
@@ -432,8 +464,11 @@ def evaluate(req: schemas.EvaluateRequest, res: Resources) -> dict:
     strategies = [strategy_name(s) for s in req.strategies]
     for s in strategies:
         require_collection(res, config.collection_name(s))
-    rows = run_eval(queries, strategies, list(req.modes), req.k, req.scope, retriever=res.retriever, log=None)
-    return {"k": req.k, "scope": req.scope, "n_queries": len(queries), "rows": rows}
+    rows = run_eval(queries, strategies, list(req.modes), req.k, req.scope, retriever=res.retriever, log=None,
+                    search_kw=req.hybrid_kw())
+    hybrid = retrieval_setup(req, res)
+    return {"k": req.k, "scope": req.scope, **(hybrid if "hybrid" in req.modes else {}),
+            "n_queries": len(queries), "rows": rows}
 
 
 # --- tematy -------------------------------------------------------------------

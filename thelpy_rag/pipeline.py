@@ -8,7 +8,8 @@ from .generation.llm import answer
 from .ingest.loader import iter_session_files, load_session
 from .retrieval.search import Retriever, build_context, build_filter
 from .embeddings.sparse import BM25Encoder
-from .retrieval.store import create_collection, delete_session, get_client, upsert_chunks
+from .embeddings.sparse import choose_analyzer, get_encoder
+from .retrieval.store import create_collection, delete_session, ensure_analyzer_index, get_client, upsert_chunks
 
 
 def resolve_strategy(chunking: str, size: int | None = None, overlap: int = 0,
@@ -42,12 +43,13 @@ def ingest(paths: list[str], strategy: str, recreate: bool = False,
     """Chunkuje, embeduje (dense + BM25) i zapisuje sesje do kolekcji strategii."""
     client = client or get_client()
     embedder = embedder or OllamaEmbedder()
-    bm25 = bm25 or BM25Encoder()
     name = config.collection_name(strategy)
 
     if recreate or not client.collection_exists(name):
         create_collection(client, name, embedder.dimension(), recreate=recreate)
         verbose and print(f"[kolekcja] {name} utworzona")
+    else:
+        ensure_analyzer_index(client, name)
 
     files = iter_session_files(paths)
     if not files:
@@ -57,11 +59,13 @@ def ingest(paths: list[str], strategy: str, recreate: bool = False,
     for path in files:
         session = load_session(path)
         chunks = chunk_session(session, strategy)
+        # podany bm25 -> jego analizator; inaczej według BM25_ANALYZER (auto = język sesji)
+        enc = bm25 or get_encoder(choose_analyzer([t.text for t in session.turns])[0])
         texts = [c.text for c in chunks]
         dense = embedder.embed_documents(texts)
-        sparse = [bm25.encode_document(t) for t in texts]
+        sparse = [enc.encode_document(t) for t in texts]
         delete_session(client, name, session.session_id)
-        total += upsert_chunks(client, name, session, chunks, dense, sparse)
+        total += upsert_chunks(client, name, session, chunks, dense, sparse, bm25_analyzer=enc.analyzer)
         verbose and print(f"[ingest] {session.session_id}: {len(chunks)} chunków -> {name}")
     return total
 
@@ -96,7 +100,7 @@ def run(file: str | list[str] | None, questions: str | list[str], chunking: str 
     embedder, bm25 = OllamaEmbedder(), BM25Encoder()
 
     if file and not skip_ingest:
-        ingest([file] if isinstance(file, str) else file, strategy, recreate, client, embedder, bm25)
+        ingest([file] if isinstance(file, str) else file, strategy, recreate, client, embedder)  # analizator wg języka sesji
 
     questions = [questions] if isinstance(questions, str) else questions
     return [query(q, strategy, mode, k, session_id, client_id, neighbors, fusion, ask_llm,

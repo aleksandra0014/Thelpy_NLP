@@ -6,6 +6,7 @@ import uuid
 from qdrant_client import QdrantClient, models
 
 from .. import config
+from ..embeddings.sparse import ANALYZERS, LEGACY_ANALYZER
 from ..schema import Chunk, Session
 
 # stała przestrzeń nazw -> ten sam chunk_id zawsze daje to samo ID punktu (idempotentny upsert)
@@ -20,6 +21,7 @@ PAYLOAD_INDEXES = [
     ("speaker_ids", models.PayloadSchemaType.KEYWORD),
     ("turn_ids", models.PayloadSchemaType.KEYWORD),
     ("chunk_index", models.PayloadSchemaType.INTEGER),
+    ("bm25_analyzer", models.PayloadSchemaType.KEYWORD),
     ("session_at", models.PayloadSchemaType.DATETIME),
     ("added_at", models.PayloadSchemaType.DATETIME),
 ]
@@ -65,13 +67,44 @@ def delete_session(client: QdrantClient, name: str, session_id: str) -> None:
     client.delete(name, points_selector=models.FilterSelector(filter=session_filter(session_id)), wait=True)
 
 
+def analyzer_filter(analyzer: str) -> models.Filter:
+    """Punkty wgrane danym analizatorem BM25; dla LEGACY_ANALYZER także punkty bez pola bm25_analyzer."""
+    cond = models.FieldCondition(key="bm25_analyzer", match=models.MatchValue(value=analyzer))
+    if analyzer != LEGACY_ANALYZER:
+        return models.Filter(must=[cond])
+    return models.Filter(should=[cond, models.IsEmptyCondition(is_empty=models.PayloadField(key="bm25_analyzer"))])
+
+
+def and_filter(*filters: models.Filter | None) -> models.Filter | None:
+    """Koniunkcja filtrów (None pomijane)."""
+    fs = [f for f in filters if f is not None]
+    if len(fs) <= 1:
+        return fs[0] if fs else None
+    return models.Filter(must=fs)
+
+
+def analyzers_in(client: QdrantClient, name: str, flt: models.Filter | None = None) -> list[str]:
+    """Analizatory BM25, którymi wgrano punkty pasujące do flt (kolejność jak w ANALYZERS)."""
+    return [a for a in ANALYZERS
+            if client.count(name, count_filter=and_filter(flt, analyzer_filter(a)), exact=True).count]
+
+
+def ensure_analyzer_index(client: QdrantClient, name: str) -> None:
+    """Indeks pola bm25_analyzer w kolekcjach utworzonych przed jego wprowadzeniem (idempotentne)."""
+    schema = client.get_collection(name).payload_schema or {}
+    if "bm25_analyzer" not in schema:
+        client.create_payload_index(name, field_name="bm25_analyzer", field_schema=models.PayloadSchemaType.KEYWORD)
+
+
 def upsert_chunks(client: QdrantClient, name: str, session: Session, chunks: list[Chunk],
-                  dense: list[list[float]], sparse: list[models.SparseVector], batch_size: int = 64) -> int:
+                  dense: list[list[float]], sparse: list[models.SparseVector], batch_size: int = 64,
+                  bm25_analyzer: str | None = None) -> int:
+    extra = {"bm25_analyzer": bm25_analyzer} if bm25_analyzer else {}
     points = [
         models.PointStruct(
             id=point_id(c.chunk_id),
             vector={config.DENSE_VECTOR: d, config.SPARSE_VECTOR: s},
-            payload={**session.payload(), **c.payload()},
+            payload={**session.payload(), **c.payload(), **extra},
         )
         for c, d, s in zip(chunks, dense, sparse, strict=True)
     ]

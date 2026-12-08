@@ -23,13 +23,16 @@ def main():
     ap.add_argument("--session"), ap.add_argument("--client"), ap.add_argument("--role")
     ap.add_argument("--from", dest="date_from"), ap.add_argument("--to", dest="date_to")
     ap.add_argument("--neighbors", type=int, default=0, help="dołącz N sąsiednich chunków z każdej strony")
+    ap.add_argument("--rrf-k", type=float, help=f"hybrid: stała k RRF (domyślnie {config.RRF_K})")
+    ap.add_argument("--w-bm25", type=float, help=f"hybrid: waga BM25 w ważonym RRF (domyślnie {config.RRF_W_BM25})")
+    ap.add_argument("--prefetch", type=int, help=f"hybrid: kandydaci z gałęzi (domyślnie {config.PREFETCH_LIMIT})")
     args = ap.parse_args()
 
     r = Retriever(get_client())
     collection = config.collection_name(args.strategy)
     flt = build_filter(args.session, args.client, args.role, args.date_from, args.date_to)
-    kw = {"fusion": args.fusion} if args.mode == "hybrid" else {}
-    hits = r.search(collection, args.query, args.mode, args.k, flt, **kw)
+    hits = r.search(collection, args.query, args.mode, args.k, flt, fusion=args.fusion, rrf_k=args.rrf_k,
+                    w_bm25=args.w_bm25, prefetch_limit=args.prefetch)
 
     print(f"{collection} | {args.mode} | {len(hits)} wyników\n")
     for i, h in enumerate(hits, 1):

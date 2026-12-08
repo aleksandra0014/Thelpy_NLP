@@ -49,8 +49,9 @@ def score(hits, q, k):
 
 
 def evaluate(queries: list[dict], strategies: list[str], modes: list[str], k: int = 5,
-             scope: str = "all", retriever: Retriever | None = None, log=print) -> list[dict]:
-    """Średnie metryki dla każdej pary (strategia, tryb)."""
+             scope: str = "all", retriever: Retriever | None = None, log=print,
+             search_kw: dict | None = None) -> list[dict]:
+    """Średnie metryki dla każdej pary (strategia, tryb). search_kw: parametry hybrydy dla Retriever.search."""
     r = retriever or Retriever(get_client())
     rows = []
     for s in strategies:
@@ -63,7 +64,7 @@ def evaluate(queries: list[dict], strategies: list[str], modes: list[str], k: in
                     flt = build_filter(session_id=q["session_id"])
                 elif scope == "client" and q.get("client_id"):
                     flt = build_filter(client_id=q["client_id"])
-                per_q.append(score(r.search(coll, q["query"], mode, k, flt), q, k))
+                per_q.append(score(r.search(coll, q["query"], mode, k, flt, **(search_kw or {})), q, k))
             row = {"strategy": s, "mode": mode, "k": k, "n": len(queries)}
             for m in ("hit", "recall", "mrr", "ctx_tokens"):
                 row[m] = round(statistics.mean(x[m] for x in per_q), 4) if per_q else 0.0

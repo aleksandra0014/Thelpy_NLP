@@ -70,8 +70,9 @@ def format_sheet(ws, df: pd.DataFrame) -> None:
 def run_benchmark(questions: list[dict], session: str, strategy: str = "turns8", mode: str = "dense",
                   k: int = 5, context_order: str = "score", model: str = config.LLM_MODEL,
                   retriever: Retriever | None = None, flt=None, formatter=None,
-                  log=print) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Pytania -> RAG -> (wyniki, fragmenty, podsumowanie). flt nadpisuje filtr sesji (np. z tematem)."""
+                  log=print, search_kw: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Pytania -> RAG -> (wyniki, fragmenty, podsumowanie). flt nadpisuje filtr sesji (np. z tematem).
+    search_kw: parametry hybrydy (fusion, rrf_k, w_bm25, prefetch_limit) dla Retriever.search."""
     collection = config.collection_name(strategy)
     r = retriever or Retriever(get_client())
     flt = flt if flt is not None else build_filter(session_id=session)
@@ -79,7 +80,7 @@ def run_benchmark(questions: list[dict], session: str, strategy: str = "turns8",
 
     for n, q in enumerate(questions, 1):
         log and log(f"{q['id']} [{n}/{len(questions)}] {q['question']}")
-        hits = r.search(collection, q["question"], mode, k, flt)
+        hits = r.search(collection, q["question"], mode, k, flt, **(search_kw or {}))
         if not hits:
             raise LookupError(f"Brak wyników: sesja {session} nie jest w kolekcji {collection}?")
 

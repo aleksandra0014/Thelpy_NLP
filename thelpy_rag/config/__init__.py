@@ -53,10 +53,15 @@ BM25_AVG_LEN = float(_env("BM25_AVG_LEN", "150"))
 BM25_STEM_PREFIX = int(_env("BM25_STEM_PREFIX", "0")) or None   # 0 = wyłączone
 BM25_STOPWORDS = _env("BM25_STOPWORDS", "english").lower()        # english | polish | none
 BM25_STEMMER = _env("BM25_STEMMER", "english").lower()            # język Snowball (english, polish, ...) | none
+# auto: według języka sesji (pl -> simplemma, en -> english) | simplemma | english
+# | snowball (BM25_STOPWORDS + BM25_STEMMER powyżej — używane tylko przez ten analizator i stare kolekcje)
+BM25_ANALYZER = _env("BM25_ANALYZER", "auto").lower()
 
 # --- RRF ----------------------------------------------------------------------
 RRF_K = int(_env("RRF_K", "60"))
 PREFETCH_LIMIT = int(_env("PREFETCH_LIMIT", "50"))
+# ważone RRF: score = (1 - w) / (k + rank_dense) + w / (k + rank_bm25); 0.5 = zwykłe RRF (ranking bez zmian)
+RRF_W_BM25 = float(_env("RRF_W_BM25", "0.5"))
 
 # --- keywordy sesji (thelpy_rag/generation/keywords.py) ----------------------------------
 KEYWORDS_FILE = Path(_env("KEYWORDS_FILE", str(PROJECT_ROOT / "data" / "keywords.yaml")))
@@ -98,5 +103,5 @@ def summary() -> str:
     return (f"Qdrant: {QDRANT_URL} (klucz: {'tak' if QDRANT_API_KEY else 'nie'}) | "
             f"Ollama: {OLLAMA_URL} | embed: {EMBED_MODEL} | llm: {LLM_MODEL} "
             f"(num_ctx={LLM_NUM_CTX}, temp={LLM_TEMPERATURE}) | "
-            f"BM25 k1={BM25_K1} b={BM25_B} avg_len={BM25_AVG_LEN} stem={BM25_STEM_PREFIX} stopwords={BM25_STOPWORDS} stemmer={BM25_STEMMER} | "
-            f"RRF k={RRF_K} prefetch={PREFETCH_LIMIT}")
+            f"BM25 k1={BM25_K1} b={BM25_B} avg_len={BM25_AVG_LEN} stem={BM25_STEM_PREFIX} stopwords={BM25_STOPWORDS} stemmer={BM25_STEMMER} "
+            f"analyzer={BM25_ANALYZER} | RRF k={RRF_K} w_bm25={RRF_W_BM25} prefetch={PREFETCH_LIMIT}")

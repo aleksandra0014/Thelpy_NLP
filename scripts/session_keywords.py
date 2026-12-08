@@ -1,12 +1,14 @@
-"""Keywordy jednej sesji bez LLM: hasła ze słownika (data/keywords.yaml) + wolne frazy (KeyBERT-style).
+"""Keywordy jednej sesji: hasła ze słownika (data/keywords.yaml) + wolne frazy (KeyBERT-style);
+z --llm dodatkowo tematy, które LLM wybiera, scala i nazywa spośród tych kandydatów.
 
 Wektory chunków są brane z Qdrant (te z ingestu) — sesja nie jest embedowana ponownie.
-Jak powstaje wynik: thelpy_rag/KEYWORDS.md.
+Jak powstaje wynik: docs/KEYWORDS.md.
 
     python -m scripts.session_keywords data/annomi_64.json --skip-ingest
     python -m scripts.session_keywords data/annomi_121.json --skip-ingest --top-n 20 --free-top-n 15 --diversity 0.7
     python -m scripts.session_keywords data/pl_session_1.json --skip-ingest --language pl
     python -m scripts.session_keywords data/annomi_64.json --skip-ingest --vocab moj_slownik.yaml --no-background
+    python -m scripts.session_keywords data/pl_session_1.json --skip-ingest --language pl --llm --llm-top-n 8
 """
 import argparse
 
@@ -37,6 +39,10 @@ def main():
     ap.add_argument("--all-speakers", action="store_true", help="wolne frazy także z wypowiedzi terapeuty")
     ap.add_argument("--language", default=None, help="język sesji: pl / en (domyślnie: wykryj z tekstu)")
     ap.add_argument("--no-background", action="store_true", help="bez normalizacji na tle całej kolekcji")
+    ap.add_argument("--llm", action="store_true", help="hybryda: LLM wybiera i nazywa tematy spośród kandydatów")
+    ap.add_argument("--llm-top-n", type=int, default=10, help="(--llm) ile tematów najwyżej")
+    ap.add_argument("--llm-candidates", type=int, default=30, help="(--llm) ile wolnych fraz jako kandydaci")
+    ap.add_argument("--model", default=config.LLM_MODEL, help="(--llm) model Ollamy")
     args = ap.parse_args()
 
     session = load_session(args.file)
@@ -58,7 +64,8 @@ def main():
 
     res = kw.session_keywords(payloads, embedder, vocab=vocab, background=background, top_n=args.top_n,
                               free_top_n=args.free_top_n, diversity=args.diversity,
-                              client_only=not args.all_speakers, language=args.language)
+                              client_only=not args.all_speakers, language=args.language, llm=args.llm,
+                              llm_top_n=args.llm_top_n, llm_candidates=args.llm_candidates, model=args.model)
     print(f"Język sesji: {res['language']}{' (wykryty)' if res['language_detected'] else ''}")
 
     header("HASŁA ZE SŁOWNIKA")
@@ -72,6 +79,21 @@ def main():
         header("WOLNE FRAZY (KeyBERT-style)")
         for r in res["free"]:
             print(f"  {r['phrase']:30s} x{r['count']:<3d} trafność {r['relevance']:+.3f}")
+
+    if args.llm:
+        meta = res["topics_meta"]
+        header(f"TEMATY (LLM: {meta['model']}, z {meta['n_candidates']} kandydatów)")
+        if meta.get("error"):
+            print(f"  ! {meta['error']}")
+        for i, t in enumerate(res["topics"], 1):
+            turns = ", ".join(t["turns"][:6]) + (" …" if len(t["turns"]) > 6 else "")
+            print(f"{i:2d}. {t['label']}  (x{t['count']}; {turns or '-'})")
+            print(f"    kandydaci: {', '.join(t['candidates'])}")
+            if t["reason"]:
+                print(f"    {t['reason']}")
+        if meta.get("dropped_ids") or meta.get("dropped_topics"):
+            print(f"  odrzucone: {meta.get('dropped_topics', 0)} tematów bez kandydatów z listy, "
+                  f"{meta.get('dropped_ids', 0)} numerów spoza listy")
 
 
 if __name__ == "__main__":

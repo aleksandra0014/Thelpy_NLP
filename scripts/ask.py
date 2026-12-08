@@ -29,6 +29,9 @@ def main():
                      help="kolekcja: turns4, turns8, fixed512_ov128 albo własna turnsN[_ovM] / fixedN[_ovM]")
     src.add_argument("--topics", action="store_true", help="wgraj z tematami i pokaż tematy LLM-owi")
     src.add_argument("--topic", help="tylko chunki z tym tematem/podtematem, np. friends (włącza --topics)")
+    src.add_argument("--bm25-analyzer", choices=["auto", "simplemma", "english", "snowball"],
+                     help="analizator BM25 przy wgrywaniu (domyślnie BM25_ANALYZER; auto = według języka sesji)")
+    src.add_argument("--session-language", help="język sesji (pl / en) dla analizatora auto; domyślnie wykryty")
 
     flt = ap.add_argument_group("filtry")
     flt.add_argument("--session-id", "--session", dest="session_id", help="jedna sesja")
@@ -41,6 +44,9 @@ def main():
     ret.add_argument("-m", "--mode", default="dense", choices=["dense", "bm25", "hybrid"])
     ret.add_argument("-k", type=int, default=5, help="liczba trafień przekazanych do LLM")
     ret.add_argument("--fusion", default="client", choices=["client", "server"], help="przy hybrid")
+    ret.add_argument("--rrf-k", type=float, help=f"hybrid: stała k RRF (domyślnie {config.RRF_K})")
+    ret.add_argument("--w-bm25", type=float, help=f"hybrid: waga BM25 w ważonym RRF (domyślnie {config.RRF_W_BM25})")
+    ret.add_argument("--prefetch", type=int, help=f"hybrid: kandydaci z gałęzi (domyślnie {config.PREFETCH_LIMIT})")
     ret.add_argument("--neighbors", type=int, default=0, help="dołącz N sąsiednich chunków z każdej strony")
     ret.add_argument("--model", default=config.LLM_MODEL)
     ret.add_argument("-l", "--language", help='język odpowiedzi: kod ("pl", "en", ...) albo nazwa; domyślnie bez wymuszania')

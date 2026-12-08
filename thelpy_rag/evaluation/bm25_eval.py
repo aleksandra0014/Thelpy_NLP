@@ -39,18 +39,11 @@ import pandas as pd
 from .. import config
 from . import retrieval_eval as R
 from ..ingest.chunking import chunk_session, render_turn
-from ..embeddings.sparse import ENGLISH_STOPWORDS, POLISH_STOPWORDS, TOKEN_RE
+from ..embeddings.sparse import ENGLISH_STOPWORDS, LEMMA_STOP, POLISH_STOPWORDS, TOKEN_RE, simplemma_lemma
 
 ANALYZERS = ["raw", "stop", "en_prod", "prefix5", "prefix6", "snowball", "stempel", "simplemma",
              "morfeusz", "morfeusz1", "spacy_sm", "spacy_lg"]
 LABEL_RE = re.compile(r"^(Therapist|Client|Terapeuta|Klient|Speaker\s*\w*):\s*", re.M)
-# lematy słów funkcyjnych (formy z POLISH_STOPWORDS sprowadzone do hasła + częste odmiany)
-LEMMA_STOP = set("""
-a aby ale albo ani aż bardzo bez bo być ci co coś czy czyli dla do gdy gdzie i ile ja jak jaki
-jako już kiedy kto który ku lub mieć my na nad nawet nie nic no o od on ona ono oni one oraz pan
-po pod podczas przez przy się siebie ta tak taki także tam ten też to tu tylko ty u w więc wszystko
-z za że żeby mój twój swój nasz wasz jego jej ich mhm um yyy eee
-""".split())
 
 
 # --- analizatory ---------------------------------------------------------------
@@ -109,10 +102,7 @@ def _stempel_word(tok: str) -> str:
     return _stempel()(tok) or tok
 
 
-@lru_cache(maxsize=500_000)
-def _simplemma_word(tok: str) -> str:
-    import simplemma
-    return simplemma.lemmatize(tok, lang="pl").lower()
+_simplemma_word = simplemma_lemma   # wspólna implementacja z produkcyjnym BM25Encoder(analyzer="simplemma")
 
 
 class Analyzer:
