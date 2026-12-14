@@ -67,7 +67,7 @@ def main(argv=None):
     ap.add_argument("--regenerate", action="store_true", help="generuj podsumowania od nowa")
     ap.add_argument("--benchmark", help="plik benchmarku (tylko przy jednej sesji; domyślnie z nazwy sesji)")
     ap.add_argument("--variants", default=",".join(SUMMARY_VARIANTS), help="brief,full")
-    ap.add_argument("--metrics", default="jezyk,pokrycie,czas", help="lista po przecinku")
+    ap.add_argument("--metrics", default="jezyk,pokrycie,czas,dlugosc", help="lista po przecinku")
     ap.add_argument("--corrections", default="", help="dodatkowo oceń wersje po korekcie: lt (bez LLM), llm")
     ap.add_argument("--corrector-model", help="model Ollamy korektora (wymagany z --corrections llm)")
     ap.add_argument("--recorrect", action="store_true", help="koryguj od nowa (pomiń cache korekt)")
@@ -113,6 +113,10 @@ def main(argv=None):
             print(f"\n{res_path}: podsumowania {'wygenerowane' if generated else 'z pliku'}")
             summaries = json.loads(res_path.read_text(encoding="utf-8"))["summaries"]
             texts = {v: summaries[v]["text"] for v in variants}
+            for v in variants:
+                if summaries[v].get("truncated"):
+                    print(f"UWAGA: {v} ucięte na limicie tokenów (tekst urywa się w pół zdania); --regenerate po "
+                          "podniesieniu limitu w summarize.LENGTHS")
             corrected = {}
             for mode in corrections:
                 key = mode_key(mode, a.corrector_model)

@@ -41,14 +41,19 @@ def generate_summaries(session_path: str | Path, model: str, strategy: str = DEF
         t0 = time.perf_counter()
         r = summarize_fn(payloads, model=model, length=length, language=LANGUAGE, log=log)
         run_s = round(time.perf_counter() - t0, 2)
-        meta = {k: r.get(k) for k in ("method", "levels", "llm_calls", "prompt_tokens", "answer_tokens")}
+        meta = {k: r.get(k) for k in ("prompt_version", "method", "levels", "llm_calls", "prompt_tokens",
+                                      "answer_tokens")}
         t = r.get("timing") or {}
         for v, text in r["summaries"].items():
             if v not in variants:
                 continue
             # seconds = czas samego tego wariantu (wspólny map-reduce + jego finał); run_s = cały przebieg
+            truncated = bool((t.get("final_truncated") or {}).get(v))
+            if truncated:
+                log(f"UWAGA: podsumowanie {v} ucięte na limicie tokenów — model przekroczył zadaną długość")
             out[v] = {"text": text, "seconds": (t.get("variant_s") or {}).get(v, run_s), "run_s": run_s,
-                      "map_reduce_s": t.get("map_reduce_s"), "final_s": (t.get("final_s") or {}).get(v), **meta}
+                      "map_reduce_s": t.get("map_reduce_s"), "final_s": (t.get("final_s") or {}).get(v),
+                      "words": len(text.split()), "truncated": truncated, "warnings": r.get("warnings", []), **meta}
     return out
 
 

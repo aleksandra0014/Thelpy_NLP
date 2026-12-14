@@ -19,6 +19,7 @@ from ..ingest.chunking import get_llm_tokenizer
 from .llm import TEMPLATE_OVERHEAD, chat, check_prompt_fits, format_context, language_name, system_prompt
 
 SEPARATOR = "\n\n---\n\n"
+PROMPT_VERSION = "v2"         # v2: brief z kolejnością treści zdań + przypomnienie o długości na końcu wiadomości finału
 MAX_LEVELS = 6               # bezpiecznik dla reduce hierarchicznego
 # długość streszczeń cząstkowych jest proporcjonalna do wejścia (prompt podaje cel w słowach,
 # num_predict to tylko bezpiecznik z zapasem — długością steruje prompt, nie ucinanie)
@@ -76,6 +77,12 @@ def final_task(variant: str, lang: str | None) -> str:
             .replace("<NOT_DISCUSSED>", not_discussed))
 
 
+def final_reminder(variant: str, lang: str | None) -> str:
+    """Przypomnienie o długości i formie doklejane na końcu wiadomości finału (po tekście wejściowym)."""
+    text = PL["reminders"][variant] if is_polish(lang) else LENGTHS[variant]["reminder"]
+    return text.format(words=LENGTHS[variant]["words"])
+
+
 # warianty końcowego podsumowania: words = cel w prompcie, tokens = twardy limit odpowiedzi (num_predict)
 LENGTHS = {
     "full": {
@@ -84,13 +91,18 @@ LENGTHS = {
         "task": ("Write the final summary of the session in Markdown, at most {words} words, with these sections "
                  "(use these headings exactly as written):\n<HEADINGS>\n"
                  "Keep turn references. If a section has no information, write '<NOT_DISCUSSED>'"),
+        "reminder": "Remember: at most {words} words in total, exactly the five sections with the given headings.",
     },
     "brief": {
         "words": 80,
-        "tokens": 400,
-        "task": ("Write a brief summary of the whole session in 3-5 sentences (at most {words} words), as plain "
-                 "prose: no headings, no bullet points, no turn references. Say why the client came, the main "
-                 "issue, the client's attitude, and the key outcome or next step."),
+        "tokens": 640,   # cel 80 słów; modele (np. Bielik) piszą nawet 2× dłużej, a polski to ~3 tok/słowo
+        "task": ("Write a brief summary of the whole session in 4-5 sentences, at most {words} words in total, as "
+                 "plain prose: no headings, no bullet points, no bold text, no turn references. Each sentence covers "
+                 "something different: (1) what the client came with and their situation; (2) their main feelings "
+                 "and attitude; (3) the most important thread the therapist took up with them and what came of it; "
+                 "(4) how the session ended: what was agreed, or that nothing was agreed. Be concise: combine facts "
+                 "within a sentence and leave out details and the step-by-step course of the conversation."),
+        "reminder": "Remember: at most 5 sentences and {words} words in total, plain prose without headings or lists.",
     },
 }
 
@@ -120,9 +132,18 @@ PL = {
         "full": ("Napisz końcowe podsumowanie sesji w Markdownie, maksymalnie {words} słów, z następującymi sekcjami "
                  "(użyj nagłówków dokładnie w tej postaci):\n<HEADINGS>\n"
                  "Zachowaj odwołania do tur. Jeśli w sekcji nie ma informacji, napisz '<NOT_DISCUSSED>'"),
-        "brief": ("Napisz krótkie podsumowanie całej sesji w 3–5 zdaniach (maksymalnie {words} słów), zwykłą prozą: "
-                  "bez nagłówków, bez wypunktowań, bez odwołań do tur. Napisz, dlaczego klient przyszedł, jaki jest "
-                  "główny problem, jaka jest postawa klienta oraz jaki jest kluczowy wynik lub następny krok."),
+        "brief": ("Napisz krótkie podsumowanie całej sesji: 4–5 zdań, łącznie maksymalnie {words} słów, zwykłą prozą — "
+                  "bez nagłówków, wypunktowań, pogrubień i odwołań do tur. Każde zdanie mówi o czymś innym: "
+                  "(1) z czym klient przyszedł i w jakiej jest sytuacji; (2) jego najważniejsze uczucia i postawa; "
+                  "(3) najważniejszy wątek, który podjął z nim terapeuta, i co z niego wynikło; (4) jak sesja się "
+                  "skończyła: co ustalono albo że niczego nie ustalono. Pisz zwięźle: łącz fakty w jednym zdaniu, "
+                  "pomijaj szczegóły i przebieg rozmowy krok po kroku."),
+    },
+    # przypomnienie doklejane NA KOŃCU wiadomości (po transkrypcji/streszczeniach): małe modele słuchają
+    # instrukcji z końca promptu lepiej niż z początku, a długi tekst w środku „zasłania” limit długości
+    "reminders": {
+        "full": "Pamiętaj: łącznie maksymalnie {words} słów, dokładnie pięć sekcji z podanymi nagłówkami.",
+        "brief": "Pamiętaj: maksymalnie 5 zdań i łącznie {words} słów, zwykła proza bez nagłówków i list.",
     },
 }
 
@@ -240,7 +261,8 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
     # - prompt systemowy - najdłuższa instrukcja (po wszystkich wariantach finału)
     final_tasks = [prefix + final_task(v, lang) for v in variants for prefix in (from_summaries, from_chunks)]
     longest_task = max((map_task, reduce_task, *final_tasks), key=lambda t: tok.count(t))
-    overhead = (tok.count(system) + tok.count(longest_task + focus_note)
+    longest_reminder = max((final_reminder(v, lang) for v in variants), key=tok.count)
+    overhead = (tok.count(system) + tok.count(longest_task + focus_note) + tok.count("\n\n" + longest_reminder)
                 + TEMPLATE_OVERHEAD + PROMPT_MARGIN)
     budget = num_ctx - max(final_tokens, part_tokens) - think_extra - overhead
     if max_block_tokens:
@@ -259,13 +281,15 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
 
     stats = {"llm_calls": 0, "prompt_tokens": 0, "answer_tokens": 0}
     steps: list[dict] = []
-    timing = {"last_s": 0.0, "final_s": {}}   # czasy wywołań LLM: map/reduce w steps[*]["seconds"], finały per wariant
+    timing = {"last_s": 0.0, "last_truncated": False, "final_s": {}, "final_truncated": {}}   # czasy wywołań LLM: map/reduce w steps[*]["seconds"], finały per wariant
 
-    def call(task: str, items: list[dict], num_predict: int, label: str, words: int) -> tuple[str, str | None]:
+    def call(task: str, items: list[dict], num_predict: int, label: str, words: int,
+             reminder: str = "") -> tuple[str, str | None]:
         text = SEPARATOR.join(it["text"] for it in items)
         instruction = task.format(range=_range(items), words=words)
+        tail = f"\n\n{reminder}" if reminder else ""
         messages = [{"role": "system", "content": system},
-                    {"role": "user", "content": f"{instruction}{focus_note}\n\n{text}"}]
+                    {"role": "user", "content": f"{instruction}{focus_note}\n\n{text}{tail}"}]
         num_predict += think_extra
         est = check_prompt_fits(messages, num_ctx, reserve=num_predict)
         log(f"  {label}: tury {_range(items)}, {len(items)} wejść, ~{est} tok promptu "
@@ -273,6 +297,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
         t0 = time.perf_counter()
         r = chat(messages, model=model, num_ctx=num_ctx, num_predict=num_predict, think=think)
         timing["last_s"] = time.perf_counter() - t0
+        timing["last_truncated"] = bool(r.get("truncated"))
         stats["llm_calls"] += 1
         stats["prompt_tokens"] += r["prompt_tokens"]
         stats["answer_tokens"] += r["answer_tokens"]
@@ -288,8 +313,9 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
         res = {}
         for v in variants:
             res[v], thinking = call(prefix + final_task(v, lang), items, finals_cfg[v]["tokens"], f"finał ({v})",
-                                    LENGTHS[v]["words"])
+                                    LENGTHS[v]["words"], reminder=final_reminder(v, lang))
             timing["final_s"][v] = round(timing["last_s"], 2)
+            timing["final_truncated"][v] = timing["last_truncated"]
             if thinking:
                 out["thinking"][v] = thinking
         return res
@@ -304,14 +330,14 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
                 "summaries": summaries, "steps": steps,
                 # czas wariantu osobno = wspólny map-reduce + jego finał (tyle trwałoby zapytanie o sam ten wariant)
                 "timing": {"total_s": round(time.perf_counter() - t_start, 2), "map_reduce_s": map_reduce_s,
-                           "final_s": timing["final_s"],
+                           "final_s": timing["final_s"], "final_truncated": timing["final_truncated"],
                            "variant_s": {v: round(map_reduce_s + f, 2) for v, f in timing["final_s"].items()}}}
 
     def item(text: str, first: str, last: str) -> dict:
         return {"text": text, "first": first, "last": last, "tokens": tok.count(text) + sep}
 
     items = [item(fmt([p]), *_turn_bounds(p)) for p in payloads]
-    out = {"model": model, "length": length, "language": lang, "think": think, "thinking": {}, "n_chunks": len(payloads), "turn_range": _range(items),
+    out = {"model": model, "prompt_version": PROMPT_VERSION, "length": length, "language": lang, "think": think, "thinking": {}, "n_chunks": len(payloads), "turn_range": _range(items),
            "block_budget": budget, "warnings": overlap_warnings(payloads)}
 
     total = sum(it["tokens"] for it in items)

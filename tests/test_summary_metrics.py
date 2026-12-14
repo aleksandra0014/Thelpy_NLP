@@ -50,7 +50,7 @@ def test_summary_metric_skips_qa_items_and_is_not_qa_default():
     res = run([item("Q01", "fakt_lokalny", [])], get_metrics(["pokrycie"]), CoverageJudge(), log=lambda *_: None)
     assert res["per_question"] == {}
     assert "pokrycie" not in [m.name for m in get_metrics()]
-    assert sorted(m.name for m in get_metrics(scope="summary")) == ["czas", "pokrycie"]
+    assert sorted(m.name for m in get_metrics(scope="summary")) == ["czas", "dlugosc", "pokrycie"]
 
 
 def test_language_metric_runs_on_summary_item():
@@ -140,6 +140,7 @@ def test_ensure_summaries_generates_only_missing(tmp_path, monkeypatch):
         calls.append((model, length, [p["chunk_index"] for p in payloads]))
         return {"summaries": {"brief": "B", "full": "F"}, "method": "map_reduce", "levels": 1, "llm_calls": 4,
                 "timing": {"total_s": 70.0, "map_reduce_s": 50.0, "final_s": {"brief": 5.0, "full": 15.0},
+                           "final_truncated": {"brief": True, "full": False},
                            "variant_s": {"brief": 55.0, "full": 65.0}}}
 
     run_dir = tmp_path / "run"
@@ -151,5 +152,16 @@ def test_ensure_summaries_generates_only_missing(tmp_path, monkeypatch):
     assert gen and calls == [("qa-model", "all", [0, 1])]
     assert saved["questions"] == [{"id": "Q01"}] and saved["summaries"]["full"]["text"] == "F"
     assert saved["summaries"]["brief"]["seconds"] == 55.0 and saved["summaries"]["full"]["seconds"] == 65.0
+    assert saved["summaries"]["brief"]["truncated"] and not saved["summaries"]["full"]["truncated"]
     _, gen2 = ensure_summaries(session, run_dir, log=lambda *_: None, summarize_fn=fake_summarize)
     assert not gen2 and len(calls) == 1
+
+
+def test_length_metric_flags_truncation_and_target():
+    brief = SummaryItem("003", "brief", "brak", "Raz dwa trzy. " * 30 + "Terapeuta pod", FACTS,
+                        generation={"uciete": True})
+    full = SummaryItem("003", "full", "brak", "## Powód sesji\nKrótko [tury T001–T008].", FACTS)
+    r = run([brief, full], get_metrics(["dlugosc"]), None, log=lambda *_: None)["per_question"]
+    assert r["brief/brak"]["dlugosc"]["slowa"] == 92 and r["brief/brak"]["dlugosc"]["zdania"] == 30
+    assert r["brief/brak"]["dlugosc"]["ponad_cel"] == 1.0 and r["brief/brak"]["dlugosc"]["uciete"] == 1.0
+    assert r["full/brak"]["dlugosc"]["slowa"] == 3 and r["full/brak"]["dlugosc"]["uciete"] is None

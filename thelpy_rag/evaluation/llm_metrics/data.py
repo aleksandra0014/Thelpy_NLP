@@ -145,6 +145,7 @@ class SummaryItem:
     setup: dict = field(default_factory=dict)
     correction: dict | None = None     # wynik korektora (changed, warning, ...) dla korekta != "brak"
     timing: dict = field(default_factory=dict)   # generowanie_s, korekta_s, razem_s
+    generation: dict = field(default_factory=dict)   # uciete: czy finał wariantu ucięto na limicie tokenów
 
     @property
     def qid(self) -> str:
@@ -194,13 +195,16 @@ def load_summary_items(bench_path: str | Path, results_path: str | Path, session
         if not text:
             continue
         gen_s = summaries[v].get("seconds")
+        truncated = summaries[v].get("truncated")    # None: plik sprzed zapisu tej flagi (np. qa_demo)
         items.append(SummaryItem(sid, v, "brak", text, facts, res.get("setup", {}),
-                                 timing={"generowanie_s": gen_s, "korekta_s": 0.0, "razem_s": gen_s}))
+                                 timing={"generowanie_s": gen_s, "korekta_s": 0.0, "razem_s": gen_s},
+                                 generation={"uciete": truncated}))
         for kor, by_variant in (corrected or {}).items():
             c = by_variant.get(v)
             if c is not None:
                 kor_s = c.get("seconds")
                 total = gen_s + kor_s if gen_s is not None and kor_s is not None else None
                 items.append(SummaryItem(sid, v, kor, c["text"], facts, res.get("setup", {}), c,
-                                         timing={"generowanie_s": gen_s, "korekta_s": kor_s, "razem_s": total}))
+                                         timing={"generowanie_s": gen_s, "korekta_s": kor_s, "razem_s": total},
+                                         generation={"uciete": truncated}))
     return items
