@@ -30,6 +30,7 @@ def register(cls: type["Metric"]) -> type["Metric"]:
 class Metric:
     name: str = ""
     needs_judge: bool = False
+    scope: str = "qa"                        # "qa" (odpowiedzi na pytania) | "summary" (podsumowania sesji)
     types: frozenset[str] | None = None      # typy pytań, których dotyczy; None = wszystkie
     score_keys: tuple[str, ...] = ()         # liczby uśredniane w aggregate (None = pomiń)
 

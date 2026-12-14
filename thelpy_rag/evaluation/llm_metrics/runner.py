@@ -17,9 +17,10 @@ CSV_FIELDS = ["metric", "qid", "type", "item_id", "question", "answer", "referen
               "regula", "judge", "uzasadnienie", "human"]
 
 
-def get_metrics(names: list[str] | None = None) -> list[Metric]:
+def get_metrics(names: list[str] | None = None, scope: str = "qa") -> list[Metric]:
+    """Instancje metryk o podanych nazwach; bez nazw — wszystkie metryki danego zakresu (scope)."""
     from . import metrics  # noqa: F401  (rejestracja)
-    names = names or list(METRICS)
+    names = names or [n for n, cls in METRICS.items() if cls.scope == scope]
     unknown = [n for n in names if n not in METRICS]
     if unknown:
         raise KeyError(f"nieznane metryki: {unknown}; dostępne: {sorted(METRICS)}")
@@ -48,10 +49,11 @@ def slug(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s)
 
 
-def save(result: dict, out_dir: Path | str, session_id: str, meta: dict) -> tuple[Path, Path]:
+def save(result: dict, out_dir: Path | str, session_id: str, meta: dict, prefix: str = "llm") -> tuple[Path, Path]:
+    """<prefix>_metrics_<sesja>__<sędzia>.json + <prefix>_judgments_<sesja>__<sędzia>.csv"""
     out_dir = Path(out_dir)
     tag = f"{session_id}__{slug(meta.get('judge') or 'nojudge')}"
-    jpath, cpath = out_dir / f"llm_metrics_{tag}.json", out_dir / f"llm_judgments_{tag}.csv"
+    jpath, cpath = out_dir / f"{prefix}_metrics_{tag}.json", out_dir / f"{prefix}_judgments_{tag}.csv"
     body = {"meta": meta, "summary": result["summary"], "per_question": result["per_question"]}
     jpath.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
     with cpath.open("w", encoding="utf-8", newline="") as f:
@@ -73,10 +75,13 @@ def find_benchmarks(bench_dir: Path | str = "data") -> dict[str, Path]:
     """{session_id: plik benchmarku} z data/benchmark_*.json (pole source_session_id)."""
     out = {}
     for p in sorted(Path(bench_dir).glob("benchmark_*.json")):
+        if p.name.startswith("benchmark_summary_"):   # benchmarki podsumowań (scripts.summary_metrics)
+            continue
         try:
-            sid = json.loads(p.read_text(encoding="utf-8")).get("source_session_id")
+            raw = json.loads(p.read_text(encoding="utf-8"))
         except (ValueError, OSError):
             continue
+        sid = raw.get("source_session_id") if isinstance(raw, dict) else None
         if sid in out:
             raise ValueError(f"dwa benchmarki dla sesji {sid}: {out[sid]} i {p}")
         if sid:
@@ -100,9 +105,9 @@ def pool(results: list[dict], metrics: list[Metric]) -> dict:
     return {m.name: m.aggregate([r for res in results for r in question_rows(res, m.name)]) for m in metrics}
 
 
-def save_pooled(out_dir: Path | str, meta: dict, summary: dict, by_session: dict) -> Path:
-    """llm_metrics_ALL__<sędzia>.json: wynik łączny + wynik ogólny każdej sesji (do porównania)."""
-    path = Path(out_dir) / f"llm_metrics_ALL__{slug(meta.get('judge') or 'nojudge')}.json"
+def save_pooled(out_dir: Path | str, meta: dict, summary: dict, by_session: dict, prefix: str = "llm") -> Path:
+    """<prefix>_metrics_ALL__<sędzia>.json: wynik łączny + wynik ogólny każdej sesji (do porównania)."""
+    path = Path(out_dir) / f"{prefix}_metrics_ALL__{slug(meta.get('judge') or 'nojudge')}.json"
     body = {"meta": meta, "summary": summary,
             "by_session": {sid: {m: agg["overall"] for m, agg in sm.items()} for sid, sm in by_session.items()}}
     path.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")

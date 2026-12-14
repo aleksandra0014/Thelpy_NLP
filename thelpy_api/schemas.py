@@ -10,7 +10,7 @@ from thelpy_rag import config
 Mode = Literal["dense", "bm25", "hybrid"]
 Fusion = Literal["client", "server"]
 Analyzer = Literal["auto", "simplemma", "english", "snowball"]
-PromptVariant = Literal["v1", "v2", "v3", "v4", "v5"]     # klucze QA_PROMPTS_PL w thelpy_rag/generation/llm.py
+PromptVariant = Literal["v1", "v2", "v3", "v4", "v5", "v6"]     # klucze QA_PROMPTS_PL w thelpy_rag/generation/llm.py
 
 STRATEGY_HELP = (f"nazwa strategii: {', '.join(config.STRATEGIES)} "
                  f"albo własna w formacie turnsN[_ovM] / fixedN[_ovM]")

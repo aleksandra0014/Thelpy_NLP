@@ -542,3 +542,6 @@ Na co patrzeć:
 - `words` jest bliskie `target_words`,
 - w podsumowaniu wypełnione są wszystkie sekcje, łącznie z *Therapist's interventions*
   i *Agreements and next steps*.
+
+Ocena jakości podsumowań (język i ważone pokrycie faktów z `data/benchmark_summary_*.json`, opcjonalnie po korekcie
+językowej): `python -m scripts.summary_metrics data/pl_session_di.json --run …`. Opis w `docs/LLM_METRICS.md`, §20.

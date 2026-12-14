@@ -116,3 +116,91 @@ def load_items(benchmark_path: str | Path, results_path: str | Path,
                             answer=r.get("answer", ""), context_turns=turns, context_text=text,
                             setup=setup, timing=r.get("timing", {})))
     return items
+
+
+# --- podsumowania sesji ------------------------------------------------------------------------------
+# Benchmark podsumowania: data/benchmark_summary_<nazwa>.json = lista {id, importance 1–3, in_brief, fact};
+# sesja: data/<nazwa>.json; podsumowania: results/<run>/<session_id>.json -> summaries.<wariant>.text
+SUMMARY_VARIANTS = ("brief", "full")
+CORRECTIONS = ("brak", "lt", "llm")
+
+
+@dataclass(frozen=True)
+class SummaryFact:
+    id: str
+    text: str
+    importance: int
+    in_brief: bool
+
+
+@dataclass
+class SummaryItem:
+    """Jedno podsumowanie (wariant × korekta) do oceny. Pola session_id/qid/type/question/answer jak w QAItem,
+    więc metryki czytające tylko je (np. `jezyk`) działają bez zmian."""
+    session_id: str
+    variant: str                       # "brief" | "full"
+    korekta: str                       # "brak" | "lt" | "llm"
+    answer: str                        # tekst podsumowania (po korekcie, jeśli korekta != "brak")
+    facts: list[SummaryFact]           # wszystkie fakty benchmarku; metryka wybiera zbiór wg wariantu
+    setup: dict = field(default_factory=dict)
+    correction: dict | None = None     # wynik korektora (changed, warning, ...) dla korekta != "brak"
+    timing: dict = field(default_factory=dict)   # generowanie_s, korekta_s, razem_s
+
+    @property
+    def qid(self) -> str:
+        return f"{self.variant}/{self.korekta}"
+
+    @property
+    def type(self) -> str:
+        return self.qid
+
+    @property
+    def question(self) -> str:
+        return f"Podsumowanie sesji ({self.variant})"
+
+
+def summary_benchmark_for(session_path: str | Path) -> Path:
+    """data/pl_session_di.json -> data/benchmark_summary_pl_session_di.json"""
+    p = Path(session_path)
+    return p.with_name(f"benchmark_summary_{p.name}")
+
+
+def session_id_of(session_path: str | Path) -> str:
+    return str(json.loads(Path(session_path).read_text(encoding="utf-8"))["session_id"])
+
+
+def load_summary_facts(bench_path: str | Path) -> list[SummaryFact]:
+    raw = json.loads(Path(bench_path).read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError(f"{bench_path}: benchmark podsumowania ma być listą faktów")
+    return [SummaryFact(f["id"], f["fact"], int(f["importance"]), bool(f.get("in_brief"))) for f in raw]
+
+
+def load_summary_items(bench_path: str | Path, results_path: str | Path, session_id: str | None = None,
+                       variants=SUMMARY_VARIANTS, corrected: dict[str, dict[str, dict]] | None = None
+                       ) -> list[SummaryItem]:
+    """SummaryItem dla każdego wariantu z pliku wyników; corrected: {korekta: {wariant: wynik korektora}}
+    dodaje wersje po korekcie (tekst = wynik["text"])."""
+    facts = load_summary_facts(bench_path)
+    res = json.loads(Path(results_path).read_text(encoding="utf-8"))
+    sid = res.get("stats", {}).get("session_id")
+    if session_id and sid and sid != session_id:
+        raise ValueError(f"sesja {session_id}, a wyniki {results_path} dotyczą sesji {sid}")
+    sid = sid or session_id or ""
+    summaries = res.get("summaries", {})
+    items = []
+    for v in variants:
+        text = (summaries.get(v) or {}).get("text")
+        if not text:
+            continue
+        gen_s = summaries[v].get("seconds")
+        items.append(SummaryItem(sid, v, "brak", text, facts, res.get("setup", {}),
+                                 timing={"generowanie_s": gen_s, "korekta_s": 0.0, "razem_s": gen_s}))
+        for kor, by_variant in (corrected or {}).items():
+            c = by_variant.get(v)
+            if c is not None:
+                kor_s = c.get("seconds")
+                total = gen_s + kor_s if gen_s is not None and kor_s is not None else None
+                items.append(SummaryItem(sid, v, kor, c["text"], facts, res.get("setup", {}), c,
+                                         timing={"generowanie_s": gen_s, "korekta_s": kor_s, "razem_s": total}))
+    return items

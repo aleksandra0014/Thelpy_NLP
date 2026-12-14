@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metryki LLM – co oznaczają</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--ink:#1b1f24;--muted:#5c6670;--line:#e1e4e9;--accent:#2368c4;--soft:#eef3fb}
+@media (prefers-color-scheme:dark){:root{--bg:#121418;--card:#1b1e24;--ink:#e8eaed;--muted:#a3acb7;--line:#2e333b;--accent:#6ea8f5;--soft:#222936}}
+*{box-sizing:border-box} html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:820px;margin:auto;padding:40px 18px 60px}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px} h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:42px 0 12px}
+h3{font-size:20px;margin:0} h4{font-size:15px;margin:24px 0 4px;color:var(--accent)}
+.lead{color:var(--muted);font-size:17px;margin:0}
+.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.toc a{display:block;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;color:inherit}
+.toc a:hover{border-color:var(--accent)} .toc b{display:block;font-size:14px} .toc span{font-size:13px;color:var(--muted)}
+article,.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:16px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.tag.up{background:rgba(0,184,148,.18);color:inherit;border-color:transparent} .tag.down{background:rgba(242,166,0,.22);color:inherit;border-color:transparent}
+.q{font-size:17px;font-weight:600}
+.formula{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;background:var(--soft);border-radius:10px;padding:14px;font-size:15px}
+.frac{display:inline-flex;flex-direction:column;text-align:center} .frac span{padding:0 8px} .frac span:first-child{border-bottom:1.5px solid currentColor}
+.where{width:100%;text-align:center;font-size:13px;color:var(--muted)}
+.note{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding-left:12px;margin-bottom:0}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:.9em}
+.wrap{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)} thead th{color:var(--muted);font-weight:600}
+dt{font-weight:600;margin-top:8px} dd{margin:0;color:var(--muted)}
+</style></head><body><main>
+<h1>Metryki LLM – co oznaczają</h1>
+<p class="lead">Jak oceniamy odpowiedzi na pytania o transkrypcje sesji terapeutycznych.</p>
+<div class="box"><p style="margin:0">System wyszukuje w transkrypcji <b>fragmenty</b> pasujące do pytania, a model na ich podstawie pisze odpowiedź.
+<b>Tura</b> to pojedyncza wypowiedź w rozmowie (np. T035). <b>Model-sędzia</b> to osobny model oceniający odpowiedzi; jego oceny również mogą być błędne.
+Przykłady liczbowe i językowe służą wyłącznie ilustracji.</p></div>
+<h2>W skrócie</h2><nav class="toc"><a href="#fact"><b>Fact recall ↑</b><span>czy jest wszystko, co trzeba</span></a><a href="#faith"><b>Faithfulness ↑</b><span>czy model nie dopowiada</span></a><a href="#relev"><b>Answer relevancy ↑</b><span>czy odpowiada na to pytanie</span></a><a href="#refusal"><b>Refusal ↑</b><span>czy umie odmówić lub sprostować</span></a><a href="#citerec"><b>Cite recall ↑</b><span>czy wskazuje właściwe źródła</span></a><a href="#citeout"><b>Cite out of context ↓</b><span>czy nie zmyśla źródeł</span></a><a href="#lang"><b>Błędy językowe ↓</b><span>czy pisze poprawnie</span></a><a href="#pref"><b>Preferencja ↑</b><span>którą odpowiedź woli człowiek</span></a></nav>
+<h2>Treść odpowiedzi</h2><article id="fact">
+<header><h3>Fact recall — kompletność</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">model-sędzia</span></div></header>
+<p class="q">Czy odpowiedź zawiera wszystko, co powinna?</p><p>Do pytania przypisana jest lista wymaganych faktów. Sędzia sprawdza każdy osobno i przyznaje 1 (fakt jest), 0,5 (jest częściowo) albo 0 (brak). Wynikiem dla pytania jest średnia tych ocen.</p>
+<div class="formula"><span>Fact recall =</span><span class="frac"><span>suma ocen faktów</span><span>liczba wymaganych faktów</span></span></div>
+<p class="ex"><b>Przykład.</b> Z czterech faktów dwa są w odpowiedzi, jeden częściowo, jednego brakuje: (1 + 1 + 0,5 + 0) / 4 = 0,63.</p>
+<p class="note"><b>Przy interpretacji.</b> Wynik zależy zarówno od wyszukiwania, jak i od modelu. Wariant „dostępne” uwzględnia tylko fakty obecne we fragmentach przekazanych modelowi, więc lepiej opisuje sam model. Liczony dla pięciu typów pytań, na które istnieje odpowiedź.</p></article><article id="faith">
+<header><h3>Faithfulness — wierność źródłom</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">model-sędzia</span></div></header>
+<p class="q">Czy to, co model napisał, wynika z fragmentów, które otrzymał?</p><p>Odpowiedź zostaje rozbita na pojedyncze twierdzenia. Każde jest porównywane wyłącznie z przekazanymi fragmentami (nie z całą sesją) i klasyfikowane jako <i>poparte</i>, <i>niepoparte</i> albo <i>sprzeczne</i>.</p>
+<div class="formula"><span>Faithfulness =</span><span class="frac"><span>twierdzenia poparte</span><span>wszystkie twierdzenia</span></span></div>
+<p class="ex"><b>Przykład.</b> Odpowiedź zawiera 10 twierdzeń, z czego 9 ma pokrycie we fragmentach: 0,90.</p>
+<p class="note"><b>Przy interpretacji.</b> Osobno raportowany jest odsetek odpowiedzi z co najmniej jednym twierdzeniem niepopartym (<code>z_niepopartym</code>) oraz sprzecznym (<code>hallucination</code>); w obu przypadkach niżej oznacza lepiej. Czysta odmowa, bez twierdzeń, nie dostaje wyniku.</p></article><article id="relev">
+<header><h3>Answer relevancy — trafność</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">model-sędzia + embeddingi</span></div></header>
+<p class="q">Czy odpowiedź dotyczy zadanego pytania, a nie pytania obok?</p><p>Sędzia widzi tylko odpowiedź i układa trzy pytania, na które ona odpowiada. Następnie mierzy się ich podobieństwo do pytania oryginalnego (cosinus embeddingów <code>bge-m3</code>). Odpowiedź wymijająca otrzymuje 0.</p>
+<div class="formula"><span>Relevancy =</span><span class="frac"><span>suma podobieństw trzech pytań do oryginału</span><span>3</span></span></div>
+<p class="ex"><b>Przykład.</b> Pytanie dotyczy relacji z matką, a odpowiedź opisuje głównie pracę. Wygenerowane pytania będą o pracę, więc wynik będzie niski.</p>
+<p class="note"><b>Przy interpretacji.</b> Surowe wartości mieszczą się w wąskim przedziale: porównuj różnice między modelami, a nie sam poziom. Metryka nie sprawdza, czy odpowiedź jest prawdziwa.</p></article><article id="refusal">
+<header><h3>Refusal — poprawna odmowa lub korekta</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">model-sędzia</span></div></header>
+<p class="q">Czy model potrafi przyznać, że czegoś nie wie, albo sprostować błędne założenie?</p><p>Dotyczy tylko pytań typu <code>brak_danych</code> i <code>bledne_zalozenie</code>. Poprawna reakcja to niezgadywanie albo wyraźne odrzucenie fałszywej przesłanki wraz z podaniem właściwych faktów. Ocena jest zero-jedynkowa.</p>
+<div class="formula"><span>Refusal =</span><span class="frac"><span>poprawne reakcje</span><span>liczba pytań tych dwóch typów</span></span></div>
+<p class="ex"><b>Przykład.</b> Pytanie zakłada zdarzenie, którego nie było. Model to prostuje: 1. Odpowiada tak, jakby zdarzenie miało miejsce: 0.</p>
+<p class="note"><b>Przy interpretacji.</b> <code>refusal_regula</code> to uproszczona wersja bez sędziego, wyszukująca w odpowiedzi typowe sformułowania.</p></article>
+<h2>Źródła</h2><article id="citerec">
+<header><h3>Cite recall — pokrycie cytowaniami</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">reguła</span></div></header>
+<p class="q">Czy przy faktach wskazane jest właściwe miejsce w rozmowie?</p><p>Fakt zostaje zaliczony, gdy którekolwiek cytowanie w odpowiedzi obejmuje co najmniej jedną turę stanowiącą jego dowód.</p>
+<div class="formula"><span>Cite recall =</span><span class="frac"><span>fakty z trafnym cytowaniem</span><span>fakty, które mają dowód w sesji</span></span></div>
+<p class="ex"><b>Przykład.</b> Dowodem faktu są tury T035, T036 i T038. Wystarczy zacytować jedną z nich.</p>
+<p class="note"><b>Przy interpretacji.</b> Bardzo szerokie zakresy (np. T001–T600) sztucznie zawyżają wynik, dlatego warto sprawdzać także liczbę zacytowanych tur.</p></article><article id="citeout">
+<header><h3>Cite out of context — cytaty spoza kontekstu</h3><div class="tags"><span class="tag down">niżej = lepiej ↓</span><span class="tag">reguła</span></div></header>
+<p class="q">Czy model zmyśla źródła?</p><p>Cytowanie uznaje się za zmyślone, jeśli choć jedna z jego tur nie znajdowała się we fragmentach przekazanych modelowi.</p>
+<div class="formula"><span>CiteOutCtx =</span><span class="frac"><span>zmyślone cytowania</span><span>wszystkie cytowania</span></span></div>
+<p class="ex"><b>Przykład.</b> Z pięciu cytowań jedno wskazuje turę, której model nie otrzymał: 0,20.</p>
+<p class="note"><b>Przy interpretacji.</b> Metryka nie sprawdza, czy cytowana tura rzeczywiście potwierdza zdanie, a jedynie czy model ją widział.</p></article>
+<h2>Język</h2><article id="lang">
+<header><h3>Błędy językowe (<code>err_rate</code>)</h3><div class="tags"><span class="tag down">niżej = lepiej ↓</span><span class="tag">narzędzia + model-sędzia</span></div></header>
+<p class="q">Jak poprawna jest polszczyzna odpowiedzi, niezależnie od jej treści?</p>
+<div class="formula"><span>err_rate =</span><span class="frac"><span>100 × liczba błędów</span><span>liczba słów</span></span></div>
+<p class="ex"><b>Przykład.</b> 3 błędy w odpowiedzi liczącej 200 słów: 1,5 błędu na 100 słów.</p>
+
+<h4>1. Przygotowanie tekstu</h4>
+<p>Przed sprawdzeniem usuwane są cytowania tur i formatowanie Markdown, a dosłowne cytaty z transkrypcji zastępuje znacznik <code>[cytat]</code>. Dzięki temu potoczna mowa z nagrania nie obciąża modelu.</p>
+
+<h4>2. Pięć obszarów błędów</h4>
+<div class="wrap"><table><thead><tr><th>Obszar</th><th>Co obejmuje</th><th>Przykład</th><th>Kto wykrywa</th></tr></thead><tbody><tr><th>Język odpowiedzi</th><td>fragmenty w innym języku lub alfabecie</td><td>znaki chińskie lub cyrylica w polskim zdaniu</td><td>wykrywacz alfabetów, lingua</td></tr><tr><th>Obce słowa i kalki</th><td>wtręty obcojęzyczne, kalki z angielskiego, złe słownictwo</td><td>„to robi sens” → „to ma sens”</td><td>reguły, korektor LLM</td></tr><tr><th>Nieistniejące słowa</th><td>formy, których nie ma w polszczyźnie</td><td>„niemość”</td><td>Morfeusz2, korektor LLM</td></tr><tr><th>Odmiana i składnia</th><td>przypadek, liczba, rodzaj, zdania niegramatyczne lub urwane</td><td>„żadne próba” → „żadna próba”</td><td>korektor LLM, LanguageTool</td></tr><tr><th>Ortografia i interpunkcja</th><td>literówki, wielkie litery, wyraźne błędy w przecinkach</td><td>„wymagająłyby” → „wymagałyby”</td><td>LanguageTool, korektor LLM</td></tr></tbody></table></div>
+
+<h4>3. Narzędzia</h4>
+<dl>
+<dt>Wykrywacz alfabetów</dt><dd>Reguła wyszukująca znaki spoza alfabetu łacińskiego.</dd>
+<dt>lingua</dt><dd>Rozpoznaje język fragmentu. Zgłasza go dopiero od dwóch słów i tylko wtedy, gdy większości z nich nie zna polski słownik.</dd>
+<dt>Reguły</dt><dd>Zamknięta lista angielskich słów i typowych kalek.</dd>
+<dt>Morfeusz2</dt><dd>Analizator morfologiczny: wskazuje słowa spoza słownika, z pominięciem nazw własnych i skrótów.</dd>
+<dt>LanguageTool</dt><dd>Korektor regułowy. Uwagi dotyczące stylu i typografii są wyłączone.</dd>
+<dt>Korektor LLM</dt><dd>Model-sędzia wypisuje błędy wraz z poprawkami. Zgłoszenia, których fragmentu nie ma w tekście, są odrzucane.</dd>
+</dl>
+
+<h4>4. Zliczanie</h4>
+<ul>
+<li>Jeśli kilka narzędzi wskazuje nakładające się fragmenty, liczony jest <b>jeden błąd</b>.</li>
+<li>Błędy odmiany, rodzaju, składni i interpunkcji tuż przy usuniętym cytowaniu są pomijane, bo mogą wynikać z samego czyszczenia tekstu.</li>
+<li>Wynik zbiorczy to suma błędów podzielona przez sumę słów, więc dłuższe odpowiedzi ważą więcej.</li>
+</ul>
+
+<h4>5. Liczby towarzyszące</h4>
+<div class="wrap"><table><thead><tr><th>Klucz</th><th>Znaczenie</th><th>Lepiej</th></tr></thead><tbody>
+<tr><th><code>err_rate_srednia</code></th><td>średnia z wyników poszczególnych odpowiedzi (każda waży tyle samo)</td><td>niżej</td></tr>
+<tr><th><code>bez_bledow</code></th><td>odsetek odpowiedzi bez żadnego błędu</td><td>wyżej</td></tr>
+<tr><th><code>odsetek_slow_obcych</code></th><td>udział słów we fragmentach wykrytych jako obcy język lub alfabet</td><td>niżej</td></tr>
+<tr><th><code>ocena_llm</code></th><td>ogólna ocena korektora w skali 1–5 (5 = bez błędów)</td><td>wyżej</td></tr>
+</tbody></table></div>
+
+<p class="note"><b>Przy interpretacji.</b> Liczba błędów jest przybliżeniem. Narzędzia mogą coś przeoczyć albo zgłosić poprawną formę, na przykład rzadki termin spoza słownika. Przy małych różnicach między modelami warto przejrzeć listę konkretnych błędów.</p>
+</article>
+<h2>Ocena człowieka</h2><article id="pref">
+<header><h3>Preferencja z rankingu ręcznego</h3><div class="tags"><span class="tag up">wyżej = lepiej ↑</span><span class="tag">człowiek</span></div></header>
+<p class="q">Którą odpowiedź woli osoba oceniająca?</p><p>Dla każdego pytania odpowiedzi ustawia się od najlepszej do najgorszej. Zajęte miejsce (rangę) przelicza się na liczbę od 0 do 1; przy remisie modele dzielą miejsca.</p>
+<div class="formula"><span>Preferencja =</span><span class="frac"><span>N − ranga</span><span>N − 1</span></span><span class="where">N = liczba porównywanych modeli</span></div>
+<p class="ex"><b>Przykład.</b> Przy trzech modelach: 1. miejsce daje 1, 2. miejsce 0,5, a 3. miejsce 0.</p>
+<p class="note"><b>Przy interpretacji.</b> To miara względna: mówi, który model wypada lepiej od pozostałych, a nie czy którykolwiek jest wystarczająco dobry.</p></article>
+</main></body></html>

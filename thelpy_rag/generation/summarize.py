@@ -259,6 +259,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
 
     stats = {"llm_calls": 0, "prompt_tokens": 0, "answer_tokens": 0}
     steps: list[dict] = []
+    timing = {"last_s": 0.0, "final_s": {}}   # czasy wywołań LLM: map/reduce w steps[*]["seconds"], finały per wariant
 
     def call(task: str, items: list[dict], num_predict: int, label: str, words: int) -> tuple[str, str | None]:
         text = SEPARATOR.join(it["text"] for it in items)
@@ -271,6 +272,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
             f"(cel ~{words} słów, limit odpowiedzi {num_predict} tok) …")
         t0 = time.perf_counter()
         r = chat(messages, model=model, num_ctx=num_ctx, num_predict=num_predict, think=think)
+        timing["last_s"] = time.perf_counter() - t0
         stats["llm_calls"] += 1
         stats["prompt_tokens"] += r["prompt_tokens"]
         stats["answer_tokens"] += r["answer_tokens"]
@@ -287,6 +289,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
         for v in variants:
             res[v], thinking = call(prefix + final_task(v, lang), items, finals_cfg[v]["tokens"], f"finał ({v})",
                                     LENGTHS[v]["words"])
+            timing["final_s"][v] = round(timing["last_s"], 2)
             if thinking:
                 out["thinking"][v] = thinking
         return res
@@ -296,8 +299,13 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
             f"tokeny prompt/odpowiedź={stats['prompt_tokens']}/{stats['answer_tokens']}, "
             f"czas {time.perf_counter() - t_start:.1f} s")
         summary = summaries[variants[0]] if len(variants) == 1 else None
+        map_reduce_s = round(sum(st["seconds"] for st in steps), 2)
         return {**out, "method": method, "levels": levels, **stats, "summary": summary,
-                "summaries": summaries, "steps": steps}
+                "summaries": summaries, "steps": steps,
+                # czas wariantu osobno = wspólny map-reduce + jego finał (tyle trwałoby zapytanie o sam ten wariant)
+                "timing": {"total_s": round(time.perf_counter() - t_start, 2), "map_reduce_s": map_reduce_s,
+                           "final_s": timing["final_s"],
+                           "variant_s": {v: round(map_reduce_s + f, 2) for v, f in timing["final_s"].items()}}}
 
     def item(text: str, first: str, last: str) -> dict:
         return {"text": text, "first": first, "last": last, "tokens": tok.count(text) + sep}
@@ -338,7 +346,7 @@ def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=Non
             s, thinking = call(task, g, limit, f"{name} {i}/{len(groups)}", words)
             rng = _range(g)
             steps.append({"level": level, "turn_range": rng, "n_inputs": len(g), "target_words": words,
-                          "words": len(s.split()), "summary": s, **({"thinking": thinking} if thinking else {})})
+                          "words": len(s.split()), "seconds": round(timing["last_s"], 2), "summary": s, **({"thinking": thinking} if thinking else {})})
             new.append(item(f"[{turns_label} {rng}]\n{s}", g[0]["first"], g[-1]["last"]))
         items, level = new, level + 1
 

@@ -889,3 +889,73 @@ daje rangi 1,5 / 1,5 / 3), a potem na **preferencję = (N − ranga) / (N − 1)
 0,5 = środek. Wynikiem jest średnia po pytaniach. Dodatkowo liczone są: odsetek pierwszych miejsc i macierz par
 (jak często wariant z wiersza był wyżej niż wariant z kolumny). Preferencja jest **względna**: mówi, który wariant
 oceniający woli, a nie czy odpowiedź jest dobra w sensie bezwzględnym.
+
+---
+
+## 20. Podsumowania sesji: `pokrycie` + `jezyk`, opcjonalnie po korekcie
+
+Kod: `metrics/summary_coverage.py` (metryka `pokrycie`), `correction.py` (korekty), `data.py` (`SummaryItem`,
+`load_summary_items`), `thelpy_rag/evaluation/summary_eval.py` (generowanie brakujących podsumowań),
+CLI `scripts/summary_metrics.py`, testy `tests/test_summary_metrics.py`.
+
+**Dane.** Sesja `data/<nazwa>.json` → benchmark `data/benchmark_summary_<nazwa>.json`: lista faktów
+`{id, importance 1–3, in_brief, fact}`. Podsumowania są czytane z `<run>/<session_id>.json` (`summaries.brief|full.text`,
+format `qa_demo.run_session`). Jeśli ich nie ma (brak pliku albo puste `summaries`, jak w przebiegach `llm_grid`),
+skrypt je generuje: chunki `turnbud512` liczone lokalnie (bez Qdranta i embeddingów), `summarize(length="all", language="pl")`,
+czyli jeden map-reduce i dwa finały. Do istniejącego pliku dopisywany jest tylko klucz `summaries`; model to `--model`,
+a bez niego `setup.llm` z pliku albo `LLM_MODEL`.
+
+**Ważone pokrycie faktów.** Zbiór faktów zależy od wariantu: `full` → wszystkie fakty, `brief` → tylko `in_brief`.
+Sędzia ocenia jeden fakt na wywołanie: `jest` 1, `czesciowo` 0,5, `brak` 0, `sprzeczne` 0.
+
+$$\mathrm{Pokrycie_w} = \frac{\sum_f \mathrm{importance}(f)\cdot s(f)}{\sum_f \mathrm{importance}(f)}$$
+
+| Klucz | Znaczenie |
+|---|---|
+| `pokrycie_w` | **główna liczba**, ważona ważnością |
+| `pokrycie` | to samo bez wag |
+| `pokrycie_imp3/2/1` | pokrycie faktów danej ważności |
+| `pokrycie_w_kluczowe` | ważone pokrycie faktów `in_brief` (dla `full` z tych samych ocen; dla `brief` = `pokrycie_w`) |
+| `sprzeczne` | liczba faktów, którym podsumowanie przeczy |
+| `facts` | ocena i uzasadnienie per fakt |
+
+Metryka ma `scope = "summary"`: nie wchodzi do domyślnego zestawu `llm_metrics` (`get_metrics()` bierze tylko metryki QA)
+i nie dotyczy `QAItem`.
+
+**Język.** Ta sama metryka `jezyk` co dla odpowiedzi (`SummaryItem` ma pola, których używa). Nagłówki Markdown
+i cytowania `[tury T001–T008]` usuwa `clean()`.
+
+**Korekta (opcjonalna, `--corrections lt,llm`).** Każde podsumowanie jest oceniane w wersji oryginalnej (`brak`)
+i po każdej korekcie; wiersz wyniku to `<wariant>/<korekta>`, np. `full/brak`, `full/lt`, `full/llm`. Dzięki temu widać,
+ile korekta poprawia język (`jezyk`) i czy nie gubi faktów (`pokrycie`).
+- `lt` (bez LLM, `correction.correct_lt`): sugestie LanguageTool dla kategorii z `LT_AREA_MAP`. Pomijane są: cytowania tur
+  (maskowane ⟦n⟧), cytaty „…”, literówki w nazwach własnych, dopasowania bez sugestii i nakładające się. Przy literówkach
+  bierzemy pierwszą sugestię, która nie zmienia wielkości litery i nie rozbija słowa (w pilotażu pierwsze sugestie
+  „materasie” → „Matrasie”, „niemości” → „nie mości”); gdy takiej nie ma, słowo zostaje bez zmian.
+  Lista `applied` / `skipped` w cache pokazuje, co zmieniono i dlaczego pominięto.
+- `llm` (`--corrector-model`): `language_check.correct` (ochrona cytowań, cytatów, słów klient/terapeuta, kontrola
+  długości; przy odrzuceniu zostaje oryginał z `warning`).
+- Cache: `<run>/summary_corrections_<lt|llm_model>.json`, ważny, dopóki tekst źródłowy się nie zmienił
+  (`--recorrect` wymusza ponowną korektę). Tekst niezmieniony przez korektę trafia do sędziego z tym samym promptem,
+  więc jego oceny idą z cache sędziego.
+
+```bash
+python -m scripts.summary_metrics data/pl_session_di.json data/pl_session_yt.json \
+    --run results/summaries/qwen3.5-9b --model qwen3.5:9b \
+    --judge ollama --judge-model gemma3:12b --corrections lt,llm --corrector-model qwen3.5:9b
+```
+
+Wyniki w katalogu przebiegu: `summary_metrics_<sesja>__<sędzia>.json` (w `per_question` dla wersji po korekcie
+także `korekta` i `tekst`), `summary_judgments_<sesja>__<sędzia>.csv` (kalibracja, jak w §14) i przy kilku sesjach
+`summary_metrics_ALL__<sędzia>.json`.
+
+**Czas (`czas`, bez sędziego).** `generowanie_s`: czas samego wariantu, czyli wspólny map-reduce plus finał tego wariantu
+(tyle trwałoby zapytanie tylko o niego; `summarize` zwraca `timing` z `map_reduce_s`, `final_s`, `variant_s`).
+`korekta_s`: czas korekty (`0` dla `brak`). `razem_s`: suma obu. Przed generowaniem i przed pierwszą korektą LLM model jest
+rozgrzewany, więc ładowanie do Ollamy nie wchodzi do pomiaru. Czas korekty LT przy trafieniu w cache LanguageTool jest bliski
+zeru. Czasy są zapisywane przy generowaniu (`summaries.<wariant>.seconds`, `run_s`, `map_reduce_s`, `final_s`)
+i korekcie (cache korekt), więc ponowna ocena ich nie zmienia; nowy pomiar wymaga `--regenerate` / `--recorrect`.
+Podsumowania z `qa_demo` mają tylko `seconds`, mierzone osobno dla każdego wariantu i bez rozgrzewki.
+
+**Pilotaż bez sędziego** (`qa_demo_pl3`, 2 sesje, walidatory bez LLM): ErrRate `full` 0,89 → po korekcie `lt` 0,59;
+`brief` bez błędów.
