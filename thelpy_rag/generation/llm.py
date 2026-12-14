@@ -17,9 +17,9 @@ SYSTEM_PROMPT = _P["system"]
 SYSTEM_PROMPT_PL = _P["system_pl"]
 # warianty promptu PL do porównań metryk: v1 = system_pl (domyślny), v2/v3/v4 = system_pl_v2/_v3/_v4 w config/prompts.yaml
 QA_PROMPTS_PL = {"v1": SYSTEM_PROMPT_PL, "v2": _P["system_pl_v2"], "v3": _P["system_pl_v3"],
-                 "v4": _P["system_pl_v4"]}
+                 "v4": _P["system_pl_v4"], "v5": _P["system_pl_v5"]}
 # przypomnienie doklejane na końcu wiadomości użytkownika (po pytaniu) — małe modele lepiej słuchają instrukcji na końcu
-QA_REMINDERS_PL = {"v4": _P["reminder_pl_v4"]}
+QA_REMINDERS_PL = {"v4": _P["reminder_pl_v4"], "v5": _P["reminder_pl_v5"]}
 LANGUAGE_NOTE = " " + _P["language_note"]
 
 # kody języków -> nazwy dla promptu; inne wartości (np. "Polish", "polski") trafiają do promptu bez zmian
