@@ -957,5 +957,11 @@ zeru. Czasy są zapisywane przy generowaniu (`summaries.<wariant>.seconds`, `run
 i korekcie (cache korekt), więc ponowna ocena ich nie zmienia; nowy pomiar wymaga `--regenerate` / `--recorrect`.
 Podsumowania z `qa_demo` mają tylko `seconds`, mierzone osobno dla każdego wariantu i bez rozgrzewki.
 
+**Długość (`dlugosc`, bez sędziego).** `slowa`, `zdania` (po `clean()`), `ponad_cel` (1, gdy przekroczono cel wariantu:
+brief 80, full 600 słów) i `uciete` (1, gdy finał zakończył się na twardym limicie tokenów, czyli tekst urywa się w pół
+zdania; `None` dla plików bez tej informacji, np. starszych `qa_demo`). Flagę `truncated`, liczbę słów i `warnings`
+zapisuje generowanie w `summaries.<wariant>`. Pilotaż: brief Bielika urwany w pół zdania przy limicie 400 tokenów
+(ponad 130 słów zamiast 80), stąd limit podniesiony do 640.
+
 **Pilotaż bez sędziego** (`qa_demo_pl3`, 2 sesje, walidatory bez LLM): ErrRate `full` 0,89 → po korekcie `lt` 0,59;
 `brief` bez błędów.

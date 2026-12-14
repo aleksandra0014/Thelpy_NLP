@@ -177,7 +177,8 @@ class AskRequest(SessionSource, HybridParams):
 
 class SummarizeSessionRequest(SingleSessionSource):
     """scripts/summarize_session.py — podsumowanie całej sesji (map-reduce po chunkach w kolejności)."""
-    model: str = config.LLM_MODEL
+    model: str = Field(config.SUMMARY_LLM_MODEL, description="model Ollamy; domyślnie SUMMARY_LLM_MODEL "
+                                                             "(bez tej zmiennej: LLM_MODEL)")
     length: Literal["full", "brief", "all"] = Field(
         "full", description="full: Markdown w 5 sekcjach (~600 słów) z odwołaniami do tur; brief: 3-5 zdań "
                             "(~80 słów); all: oba — map-reduce raz, osobny finał na wariant (pole summaries)")

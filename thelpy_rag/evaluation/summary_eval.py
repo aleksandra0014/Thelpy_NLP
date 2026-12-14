@@ -68,13 +68,15 @@ def warmup(model: str, log=print) -> None:
 def ensure_summaries(session_path: str | Path, run_dir: str | Path, model: str | None = None,
                      strategy: str = DEFAULT_STRATEGY, variants=SUMMARY_VARIANTS, force: bool = False,
                      log=print, summarize_fn=None, warm: bool = True) -> tuple[Path, bool]:
-    """(plik przebiegu, czy wygenerowano). Model: podany, albo setup.llm z pliku, albo config.LLM_MODEL."""
+    """(plik przebiegu, czy wygenerowano). Model: podany, albo setup.summary_llm / setup.llm z pliku,
+    albo config.SUMMARY_LLM_MODEL."""
     sid = session_id_of(session_path)
     path = Path(run_dir) / f"{sid}.json"
     res = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     if res is not None and not force and has_summaries(res, variants):
         return path, False
-    model = model or (res or {}).get("setup", {}).get("llm") or config.LLM_MODEL
+    setup = (res or {}).get("setup", {})
+    model = model or setup.get("summary_llm") or setup.get("llm") or config.SUMMARY_LLM_MODEL
     log(f"generowanie podsumowań {', '.join(variants)}: sesja {sid}, model {model} -> {path}")
     if warm and summarize_fn is None:
         warmup(model, log)

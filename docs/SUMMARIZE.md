@@ -153,7 +153,7 @@ Przy domyślnych ustawieniach: `full` daje `8192 − 1536 − ok. 245 ≈ 6410` 
 `8192 − 1464 − ok. 230 ≈ 6500` tokenów.
 
 - `LLM_NUM_CTX` (8192) to okno Ollamy, wspólne dla promptu **i** odpowiedzi.
-- Odjęta jest najdłuższa możliwa odpowiedź: limit finału (`full` 1536, `brief` 400) albo limit
+- Odjęta jest najdłuższa możliwa odpowiedź: limit finału (`full` 1536, `brief` 640) albo limit
   kroku map/reduce (`PART_TOKENS` = 1464), zależnie od tego, który jest większy.
   Przy `length: "all"` brany jest największy limit spośród wariantów (czyli jak dla `full`).
 - Narzut jest liczony dla najdłuższej z instrukcji, więc budżet jest bezpieczny dla każdego kroku.
@@ -245,7 +245,7 @@ stuff cały transkrypt (`FROM_CHUNKS`), plus instrukcję wybranego wariantu (`le
 | `length` | Format | Cel | Twardy limit |
 |---|---|---|---|
 | `full` (domyślnie) | Markdown w 5 sekcjach, z odwołaniami do tur | ok. 600 słów | 1536 tok |
-| `brief` | 3–5 zdań zwykłej prozy, bez nagłówków i odwołań: po co klient przyszedł, główny problem, jego nastawienie, kluczowe ustalenie | ok. 80 słów | 400 tok |
+| `brief` | 4–5 zdań zwykłej prozy, bez nagłówków i odwołań; zdania kolejno: z czym klient przyszedł, uczucia i postawa, główny wątek pracy terapeuty i jego efekt, jak sesja się skończyła | ok. 80 słów | 640 tok |
 | `all` | oba powyższe: map/reduce **raz**, potem osobny finał dla każdego wariantu (z tych samych wejść) | | |
 
 Kroki map/reduce są **takie same** w obu wariantach. Brief powstaje ze szczegółowych streszczeń, więc
@@ -297,7 +297,7 @@ limit = min(PART_TOKENS, słowa × TOKENS_PER_WORD × HARD_LIMIT_FACTOR + 64)
 
 Przykład: cel 500 słów daje limit `500 × 1.4 × 2 + 64 = 1464` tokenów (to też `PART_TOKENS`, czyli maksimum).
 
-**Finał**: cel i limit zależą od wariantu `length`: `full` ok. 600 słów i 1536 tokenów, `brief` ok. 80 słów i 400 tokenów.
+**Finał**: cel i limit zależą od wariantu `length`: `full` ok. 600 słów i 1536 tokenów, `brief` ok. 80 słów i 640 tokenów (cel jest mały, ale modele, np. Bielik, potrafią napisać 2× więcej, a ucięcie daje zdanie urwane w pół słowa).
 
 W `steps` każdego kroku są `target_words` (cel) i `words` (faktyczna długość), więc widać,
 jak model się zachowuje.
@@ -322,7 +322,8 @@ rozdzielone `---`.
 | `FROM_CHUNKS` + `LENGTHS[length].task` | stuff | transkrypt sesji → podsumowanie w wybranym wariancie |
 | `FROM_SUMMARIES` + `LENGTHS[length].task` | finał map-reduce | streszczenia częściowe → podsumowanie w wybranym wariancie |
 | `LENGTHS["full"].task` | | Markdown w 5 sekcjach, maks. 600 słów, z odwołaniami do tur |
-| `LENGTHS["brief"].task` | | 3–5 zdań, maks. 80 słów, bez nagłówków, punktów i odwołań |
+| `LENGTHS["brief"].task` | | 4–5 zdań w ustalonej kolejności treści, maks. 80 słów, bez nagłówków, punktów i odwołań |
+| `LENGTHS[v].reminder` / `PL["reminders"]` | finał | przypomnienie o długości i formie, doklejane **na końcu** wiadomości, po transkrypcji lub streszczeniach (małe modele lepiej słuchają instrukcji z końca promptu; Bielik bez niego pisał brief ok. 130 słów zamiast 80). Wersja promptów: `PROMPT_VERSION` (`v2`), zapisywana w wyniku jako `prompt_version` |
 | `FOCUS_NOTE` | gdy podano `focus` | „Pay particular attention to: …”, doklejane do **każdej** instrukcji, żeby wątek nie zginął już na etapie map |
 
 Punkt (3) w `MAP_TASK` („what the therapist does”) jest celowo wymieniony wprost. Bez niego model
@@ -461,7 +462,7 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 | `skip_ingest` | `--skip-ingest` | false | przy `file` / `session`: nie wgrywaj (session_id brany z pliku); samo `session_id` nigdy nie wgrywa |
 | `topics` | `--topics` | false | wgraj z tematami, pokaż tematy w nagłówkach chunków |
 | `topic` | `--topic` | — | podsumuj tylko chunki z tym tematem (włącza `topics`) |
-| `length` | `--length` | full | `full` (sekcje, ok. 600 słów) albo `brief` (3–5 zdań) |
+| `length` | `--length` | full | `full` (sekcje, ok. 600 słów) albo `brief` (4–5 zdań) |
 | `focus` | `--focus` | — | na czym się skupić, doklejane do każdego promptu |
 | `max_block_tokens` | `--max-block-tokens` | — | zmniejsza budżet bloku (min. 600) |
 | `include_steps` | `--show-steps` | true / false | kroki pośrednie w wyniku / na ekranie |
@@ -470,6 +471,7 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 
 | Zmienna | Domyślnie | Wpływ |
 |---|---|---|
+| `SUMMARY_LLM_MODEL` | = `LLM_MODEL` | model podsumowań (`/summarize-session`, `summarize_session.py`, podsumowania w `qa_demo`); pozwala odpowiadać na pytania jednym modelem (`LLM_MODEL`), a podsumowywać innym |
 | `LLM_NUM_CTX` | 8192 | okno modelu, a z nim budżet bloku i to, kiedy wystarcza stuff |
 | `LLM_ANSWER_RESERVE` | 1024 | limit finału `full` = max(to, 1536) |
 | `LLM_TEMPERATURE` | 0.2 | losowość odpowiedzi |
@@ -485,7 +487,7 @@ Sesja `data/annomi_64.json`: 262 tury, strategia `turns8` daje 33 chunki po 8 tu
 | `MIN_WORDS`, `MAX_WORDS` | 120, 500 | granice celu dla map/reduce |
 | `TOKENS_PER_WORD` | 1.4 | przelicznik słowa ↔ tokeny |
 | `HARD_LIMIT_FACTOR` | 2.0 | twardy limit = cel × 2 |
-| `LENGTHS` | full: 600 słów / 1536 tok; brief: 80 słów / 400 tok | wariant finału: cel, twardy limit, instrukcja |
+| `LENGTHS` | full: 600 słów / 1536 tok; brief: 80 słów / 640 tok | wariant finału: cel, twardy limit, instrukcja |
 | `PART_TOKENS` | 1464 | maks. twardy limit kroku map/reduce |
 | `MAX_LEVELS` | 6 | bezpiecznik liczby poziomów reduce |
 | `PROMPT_MARGIN` | 32 | zapas na różnice tokenizerów |

@@ -260,12 +260,12 @@ def answer_question(qid: str, question: str, hits: list[dict], ctx: list[dict], 
 
 
 def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "full"), log=print,
-                qa_prompt: str = SETUP["qa_prompt"]) -> dict:
+                qa_prompt: str = SETUP["qa_prompt"], summary_model: str = config.SUMMARY_LLM_MODEL) -> dict:
     """Pytania (retrieval + LLM) i podsumowania z pomiarem czasów; wynik gotowy do zapisu JSON.
     qa_prompt: wariant polskiego promptu QA ("v1"–"v4" — config/prompts.yaml); zapisywany w setup."""
     from ..generation.summarize import summarize
 
-    out = {"setup": {**SETUP, "qa_prompt": qa_prompt}, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
+    out = {"setup": {**SETUP, "qa_prompt": qa_prompt, "summary_llm": summary_model}, "stats": idx.stats(), "index_timings": idx.timings, "questions": [], "summaries": {}}
     for n, q in enumerate(questions, 1):
         t_all = time.perf_counter()
         hits, t = idx.search(q["question"])
@@ -277,7 +277,7 @@ def run_session(idx: SessionIndex, questions: list[dict], summaries=("brief", "f
     chrono = sorted(idx.payloads, key=lambda p: p["chunk_index"])
     for length in summaries:
         t0 = time.perf_counter()
-        r = summarize(chrono, length=length, language=SETUP["language"])
+        r = summarize(chrono, model=summary_model, length=length, language=SETUP["language"])
         out["summaries"][length] = {"text": r["summary"], "seconds": time.perf_counter() - t0,
                                     **{k: r.get(k) for k in ("method", "levels", "llm_calls", "prompt_tokens",
                                                              "answer_tokens")}}

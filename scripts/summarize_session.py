@@ -34,7 +34,7 @@ def main():
     ap.add_argument("file", help="plik .json sesji")
     ap.add_argument("--n-turns", type=int, default=8, help="liczba tur w chunku")
     ap.add_argument("--overlap-turns", type=int, default=0)
-    ap.add_argument("--model", default=config.LLM_MODEL)
+    ap.add_argument("--model", default=config.SUMMARY_LLM_MODEL, help="domyślnie SUMMARY_LLM_MODEL (albo LLM_MODEL)")
     ap.add_argument("--skip-ingest", action="store_true", help="sesja jest już w kolekcji")
     ap.add_argument("--length", choices=["full", "brief", "all"], default="full",
                     help="full: Markdown w sekcjach (~600 słów); brief: 3-5 zdań; all: oba (map-reduce raz)")

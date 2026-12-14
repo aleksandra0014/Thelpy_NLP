@@ -216,7 +216,7 @@ def overlap_warnings(payloads: list[dict]) -> list[str]:
 
 
 # --- map-reduce ------------------------------------------------------------------
-def summarize(payloads: list[dict], model: str = config.LLM_MODEL, formatter=None, focus: str | None = None,
+def summarize(payloads: list[dict], model: str = config.SUMMARY_LLM_MODEL, formatter=None, focus: str | None = None,
               max_block_tokens: int | None = None, num_ctx: int = config.LLM_NUM_CTX,
               length: str = "full", language: str | None = None, think: bool = False, log=None) -> dict:
     """payloads: chunki jednej sesji w kolejności chronologicznej.

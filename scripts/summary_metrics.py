@@ -62,7 +62,7 @@ def main(argv=None):
     ap.add_argument("sessions", nargs="+", help="pliki sesji, np. data/pl_session_di.json")
     ap.add_argument("--run", help="katalog przebiegu z <session_id>.json (domyślnie results/summaries/<model>)")
     ap.add_argument("--model", help="model do generowania brakujących podsumowań "
-                    "(domyślnie setup.llm z pliku przebiegu, potem LLM_MODEL)")
+                    "(domyślnie setup.summary_llm / setup.llm z pliku przebiegu, potem SUMMARY_LLM_MODEL)")
     ap.add_argument("--strategy", default=DEFAULT_STRATEGY, help="chunking przy generowaniu")
     ap.add_argument("--regenerate", action="store_true", help="generuj podsumowania od nowa")
     ap.add_argument("--benchmark", help="plik benchmarku (tylko przy jednej sesji; domyślnie z nazwy sesji)")
@@ -86,7 +86,7 @@ def main(argv=None):
         ap.error("--corrections llm wymaga --corrector-model")
     if a.benchmark and len(a.sessions) > 1:
         ap.error("--benchmark tylko przy jednej sesji")
-    run_dir = Path(a.run or Path("results/summaries") / slug(a.model or config.LLM_MODEL))
+    run_dir = Path(a.run or Path("results/summaries") / slug(a.model or config.SUMMARY_LLM_MODEL))
 
     # plan przed pierwszym wywołaniem LLM: sesja -> benchmark
     plan = []
