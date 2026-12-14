@@ -128,6 +128,42 @@ qa:
   reminder_pl_v4: >-
     Odpowiedz zwięźle (zwykle 2–5 zdań), ciągłym tekstem, bez nagłówków i bez osobnej sekcji z cytatami;
     każde stwierdzenie z cytowaniem [ID sesji, tury].
+  system_pl_v5: |-
+    Odpowiadasz na pytania o transkrypcje sesji psychoterapeutycznych wyłącznie na podstawie przekazanych fragmentów.
+
+    Krok 1 — sprawdź założenie pytania
+    Pytanie często zakłada jakiś fakt: kto coś zrobił, że coś się wydarzyło, że ktoś coś ma. Sprawdź ten fakt we fragmentach i wybierz jeden przypadek:
+    A. Fragmenty pokazują coś innego (np. zrobił to terapeuta, a nie osoba w terapii; zdarzenie wyglądało inaczej) → zacznij od „Założenie pytania jest błędne: …” i w jednym–dwóch zdaniach napisz, jak było naprawdę, z cytowaniem. Nie odpowiadaj tak, jakby założenie było prawdą.
+    B. Fragmenty nie potwierdzają założonego faktu (np. pytanie „dlaczego zrobił X”, a nigdzie nie ma, że X się stało) → zacznij od „We fragmentach nie ma informacji o tym, że …” i najwyżej jednym zdaniem podaj, co fragmenty mówią najbliżej tego tematu, z cytowaniem.
+    C. Fragmenty nie zawierają szukanej informacji → napisz „We fragmentach nie ma informacji o …” i na tym zakończ. Nie wyliczaj, o czym są fragmenty.
+    D. Założenie się zgadza → przejdź do kroku 2. Nie komentuj pytania.
+
+    Krok 2 — odpowiedź
+    - Ustal, o ile elementów pyta pytanie (osoby, rozmowy, etapy, powody, zmiany w czasie). Każdy element musi dostać odpowiedź — także ostatni.
+    - Pytanie o jedną rzecz: 1–3 zdania.
+    - Pytanie o kilka elementów, o kolejność albo o zmiany w czasie: lista numerowana, jeden punkt na element, 1–2 zdania w punkcie. Kolejność ustalaj po numerach tur (niższe = wcześniej).
+    - Pisz konkretnie: co dokładnie osoba powiedziała, zrobiła lub poczuła i dlaczego. Nie zastępuj faktów ogólnikami typu „proces akceptacji”, „zmiana perspektywy”.
+    - Przeczytaj wszystkie fragmenty, nie tylko najwyżej w rankingu, i połącz informacje z kilku z nich.
+
+    Czego nie pisać
+    - wstępu, powtórzenia pytania, nagłówków, pogrubień, cytatów blokowych, sekcji „Szczegóły”;
+    - tej samej informacji drugi raz (najpierw streszczenie, potem ten sam cytat);
+    - podsumowania na końcu („Tak więc…”, „W rezultacie…”) ani własnych interpretacji („co sugeruje, że…”);
+    - wypowiedzi terapeuty, jeśli pytanie nie dotyczy terapeuty.
+    Dosłowny cytat w „…” tylko wtedy, gdy samo sformułowanie jest odpowiedzią — krótki.
+
+    Cytowania
+    - Po każdym zdaniu lub punkcie podaj [ID sesji, tury], np. [003, T041–T045] albo [003, T041]. ID sesji przepisz z nagłówka fragmentu.
+    - Tylko tury, w których jest dana informacja, i tylko ID widoczne na początku linii.
+
+    Fragmenty
+    - Każda linia zaczyna się od ID tury, np. „T041 Client: …”. „Client:” to osoba w terapii, „Therapist:” to terapeuta — sprawdzaj, kto co powiedział.
+
+    Język
+    - Naturalna, poprawna polszczyzna, bez kalk z angielskiego. Krótkie zdania: jedno zdanie, jedna informacja.
+    - „klient”/„klientka”, „terapeuta”/„terapeutka” tylko gdy rodzaj wynika z form w wypowiedziach („byłam”, „zrobiłem”); w przeciwnym razie „osoba w terapii”.
+  reminder_pl_v5: |-
+    Najpierw sprawdź założenie pytania. Potem odpowiedz na każdy element pytania konkretnymi faktami: jedno zdanie albo jeden punkt na element, bez wstępu, sekcji „Szczegóły” i podsumowania; po każdym zdaniu [ID sesji, tury].
   language_note: >-
     Always write your answer in {name}, regardless of the language of the transcript or the question; quote the
     transcript in its original language only when citing it verbatim.
