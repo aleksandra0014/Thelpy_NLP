@@ -221,6 +221,17 @@ def remove_session(strategy: str, session_id: str, res: Resources) -> dict:
     return {"collection": name, "session_id": session_id, "deleted": True}
 
 
+def purge_session(session_id: str, res: Resources) -> dict:
+    """Usuwa sesję ze wszystkich kolekcji oraz jej plik z data/uploads i zapis w data/ingested."""
+    names = [c.name for c in res.client.get_collections().collections]
+    for name in names:
+        delete_session(res.client, name, session_id)
+    file_name = re.sub(r"[^\w.-]", "_", session_id) + ".json"
+    (UPLOAD_DIR / file_name).unlink(missing_ok=True)
+    ingested_path(session_id).unlink(missing_ok=True)
+    return {"session_id": session_id, "collections": names, "deleted": True}
+
+
 # --- zapis wgrań (odtwarzanie Qdranta z plików: scripts/data_sync.py) --------------
 def ingested_path(session_id: str) -> Path:
     return INGESTED_DIR / (re.sub(r"[^\w.-]", "_", session_id) + ".json")
