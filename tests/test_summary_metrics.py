@@ -165,3 +165,22 @@ def test_length_metric_flags_truncation_and_target():
     assert r["brief/brak"]["dlugosc"]["slowa"] == 92 and r["brief/brak"]["dlugosc"]["zdania"] == 30
     assert r["brief/brak"]["dlugosc"]["ponad_cel"] == 1.0 and r["brief/brak"]["dlugosc"]["uciete"] == 1.0
     assert r["full/brak"]["dlugosc"]["slowa"] == 3 and r["full/brak"]["dlugosc"]["uciete"] is None
+
+
+def test_brief_over_target_is_shortened(monkeypatch):
+    from thelpy_rag.generation import summarize as S
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        u = messages[-1]["content"]
+        prompts.append(u)
+        n = 60 if "Skróć" in u else (200 if "krótkie podsumowanie" in u else 300)
+        return {"answer": "słowo " * n, "prompt_tokens": 1, "answer_tokens": 1, "truncated": False}
+
+    monkeypatch.setattr(S, "chat", fake_chat)
+    payloads = [{"chunk_index": i, "turn_ids": [f"T{i}"], "text": "Klient: tekst."} for i in range(3)]
+    r = S.summarize(payloads, model="m", length="all", language="pl", formatter=lambda ps: ps[0]["text"])
+    assert len(r["summaries"]["brief"].split()) == 60 and len(r["summaries"]["full"].split()) == 300
+    assert r["timing"]["shorten_passes"] == {"full": 0, "brief": 1}
+    assert r["timing"]["draft_words"]["brief"] == 200 and r["llm_calls"] == 3
+    assert ("słowo " * 200).strip() in prompts[-1]         # skracany jest szkic briefu, nie transkrypt

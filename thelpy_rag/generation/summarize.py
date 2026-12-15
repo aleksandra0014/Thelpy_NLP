@@ -19,7 +19,8 @@ from ..ingest.chunking import get_llm_tokenizer
 from .llm import TEMPLATE_OVERHEAD, chat, check_prompt_fits, format_context, language_name, system_prompt
 
 SEPARATOR = "\n\n---\n\n"
-PROMPT_VERSION = "v2"         # v2: brief z kolejnością treści zdań + przypomnienie o długości na końcu wiadomości finału
+PROMPT_VERSION = "v3"         # v2: brief z kolejnością treści zdań + przypomnienie o długości na końcu wiadomości finału
+                             # v3: brief ponad cel -> osobne wywołanie skracające (SHORTEN)
 MAX_LEVELS = 6               # bezpiecznik dla reduce hierarchicznego
 # długość streszczeń cząstkowych jest proporcjonalna do wejścia (prompt podaje cel w słowach,
 # num_predict to tylko bezpiecznik z zapasem — długością steruje prompt, nie ucinanie)
@@ -95,7 +96,10 @@ LENGTHS = {
     },
     "brief": {
         "words": 80,
-        "tokens": 640,   # cel 80 słów; modele (np. Bielik) piszą nawet 2× dłużej, a polski to ~3 tok/słowo
+        # tylko bezpiecznik, nie sterowanie długością: Bielik przekraczał 80 słów tak mocno, że ucinało go i na 400,
+        # i na 640 tok (~3 tok/słowo). Ucięty tekst psuje ocenę, za długi mierzy metryka dlugosc (ponad_cel).
+        # Tyle co full, więc przy length="all" nie zmniejsza budżetu bloku.
+        "tokens": max(config.LLM_ANSWER_RESERVE, 1536),
         "task": ("Write a brief summary of the whole session in 4-5 sentences, at most {words} words in total, as "
                  "plain prose: no headings, no bullet points, no bold text, no turn references. Each sentence covers "
                  "something different: (1) what the client came with and their situation; (2) their main feelings "
@@ -103,8 +107,22 @@ LENGTHS = {
                  "(4) how the session ended: what was agreed, or that nothing was agreed. Be concise: combine facts "
                  "within a sentence and leave out details and the step-by-step course of the conversation."),
         "reminder": "Remember: at most 5 sentences and {words} words in total, plain prose without headings or lists.",
+        "shorten": True,
     },
 }
+
+# Skracanie: model czytający całą sesję słabo trzyma się limitu słów (Bielik pisał brief 2–3× za długi),
+# a skrócenie krótkiego tekstu do zadanej długości robi dobrze. Wariant z "shorten" ponad cel × tolerancja
+# dostaje dodatkowe wywołanie (wejście = jego własny tekst), maks. SHORTEN_MAX_PASSES razy.
+SHORTEN_TOLERANCE = 1.2      # brief 80 słów: skracamy dopiero powyżej 96
+SHORTEN_MAX_PASSES = 2
+SHORTEN_TASK = (
+    "Below is a summary of a psychotherapy session (turns {range}). It is too long. Shorten it to at most {words} "
+    "words in 4-5 sentences of plain prose: keep why the client came, their main feelings, the most important "
+    "thread taken up with the therapist and how the session ended; drop details, examples and repetitions. "
+    "Do not add anything that is not in the summary. Output only the shortened summary."
+)
+SHORTEN_REMINDER = "Remember: at most {words} words and 5 sentences in total. Output only the shortened summary."
 
 # Prompty po polsku (language="pl"): tłumaczenie 1:1 promptów angielskich powyżej (+ language_note),
 # używane zamiast nich; logika map-reduce bez zmian.
@@ -145,6 +163,12 @@ PL = {
         "full": "Pamiętaj: łącznie maksymalnie {words} słów, dokładnie pięć sekcji z podanymi nagłówkami.",
         "brief": "Pamiętaj: maksymalnie 5 zdań i łącznie {words} słów, zwykła proza bez nagłówków i list.",
     },
+    "shorten": ("Poniżej znajduje się podsumowanie sesji psychoterapeutycznej (tury {range}). Jest za długie. Skróć je "
+                "do maksymalnie {words} słów, w 4–5 zdaniach zwykłej prozy: zachowaj, z czym klient przyszedł, jego "
+                "najważniejsze uczucia, najważniejszy wątek podjęty z terapeutą i jak sesja się skończyła; pomiń "
+                "szczegóły, przykłady i powtórzenia. Nie dodawaj niczego, czego nie ma w podsumowaniu. "
+                "Zwróć wyłącznie skrócone podsumowanie."),
+    "shorten_reminder": "Pamiętaj: łącznie maksymalnie {words} słów i 5 zdań. Zwróć wyłącznie skrócone podsumowanie.",
 }
 
 
@@ -242,10 +266,12 @@ def summarize(payloads: list[dict], model: str = config.SUMMARY_LLM_MODEL, forma
         system = PL["system"]
         map_task, reduce_task, from_chunks, from_summaries = PL["map"], PL["reduce"], PL["from_chunks"], PL["from_summaries"]
         turns_label = PL["turns_label"]
+        shorten_task, shorten_reminder = PL["shorten"], PL["shorten_reminder"]
     else:
         system = system_prompt(SYSTEM_PROMPT, language) + (TRANSLATE_NOTE if lang and lang not in SECTIONS else "")
         map_task, reduce_task, from_chunks, from_summaries = MAP_TASK, REDUCE_TASK, FROM_CHUNKS, FROM_SUMMARIES
         turns_label = "turns"
+        shorten_task, shorten_reminder = SHORTEN_TASK, SHORTEN_REMINDER
     tokens_per_word = TOKENS_PER_WORD if lang in (None, "English") else TOKENS_PER_WORD_OTHER
     part_tokens = int(MAX_WORDS * tokens_per_word * HARD_LIMIT_FACTOR) + 64   # maks. limit kroku map/reduce
     think_extra = config.LLM_THINK_RESERVE if think else 0
@@ -281,7 +307,8 @@ def summarize(payloads: list[dict], model: str = config.SUMMARY_LLM_MODEL, forma
 
     stats = {"llm_calls": 0, "prompt_tokens": 0, "answer_tokens": 0}
     steps: list[dict] = []
-    timing = {"last_s": 0.0, "last_truncated": False, "final_s": {}, "final_truncated": {}}   # czasy wywołań LLM: map/reduce w steps[*]["seconds"], finały per wariant
+    timing = {"last_s": 0.0, "last_truncated": False, "final_s": {}, "final_truncated": {}, "shorten_passes": {},
+              "draft_words": {}}   # czasy wywołań LLM: map/reduce w steps[*]["seconds"], finały per wariant
 
     def call(task: str, items: list[dict], num_predict: int, label: str, words: int,
              reminder: str = "") -> tuple[str, str | None]:
@@ -314,7 +341,21 @@ def summarize(payloads: list[dict], model: str = config.SUMMARY_LLM_MODEL, forma
         for v in variants:
             res[v], thinking = call(prefix + final_task(v, lang), items, finals_cfg[v]["tokens"], f"finał ({v})",
                                     LENGTHS[v]["words"], reminder=final_reminder(v, lang))
-            timing["final_s"][v] = round(timing["last_s"], 2)
+            final_s = timing["last_s"]
+            target_words = LENGTHS[v]["words"]
+            timing["draft_words"][v] = len(res[v].split())
+            passes = 0
+            # skracanie: wejście = sam szkic, zakres tur jak całej sesji
+            while (LENGTHS[v].get("shorten") and passes < SHORTEN_MAX_PASSES
+                   and len(res[v].split()) > target_words * SHORTEN_TOLERANCE):
+                passes += 1
+                log(f"  {v}: {len(res[v].split())} słów > cel {target_words} — skracanie ({passes}/{SHORTEN_MAX_PASSES})")
+                draft = {"text": res[v], "first": items[0]["first"], "last": items[-1]["last"]}
+                res[v], _ = call(shorten_task, [draft], finals_cfg[v]["tokens"], f"skracanie ({v})", target_words,
+                                 reminder=shorten_reminder.format(words=target_words))
+                final_s += timing["last_s"]
+            timing["shorten_passes"][v] = passes
+            timing["final_s"][v] = round(final_s, 2)   # finał + skracanie
             timing["final_truncated"][v] = timing["last_truncated"]
             if thinking:
                 out["thinking"][v] = thinking
@@ -331,6 +372,7 @@ def summarize(payloads: list[dict], model: str = config.SUMMARY_LLM_MODEL, forma
                 # czas wariantu osobno = wspólny map-reduce + jego finał (tyle trwałoby zapytanie o sam ten wariant)
                 "timing": {"total_s": round(time.perf_counter() - t_start, 2), "map_reduce_s": map_reduce_s,
                            "final_s": timing["final_s"], "final_truncated": timing["final_truncated"],
+                           "shorten_passes": timing["shorten_passes"], "draft_words": timing["draft_words"],
                            "variant_s": {v: round(map_reduce_s + f, 2) for v, f in timing["final_s"].items()}}}
 
     def item(text: str, first: str, last: str) -> dict:

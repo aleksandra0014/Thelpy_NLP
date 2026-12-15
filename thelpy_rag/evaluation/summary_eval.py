@@ -53,7 +53,10 @@ def generate_summaries(session_path: str | Path, model: str, strategy: str = DEF
                 log(f"UWAGA: podsumowanie {v} ucięte na limicie tokenów — model przekroczył zadaną długość")
             out[v] = {"text": text, "seconds": (t.get("variant_s") or {}).get(v, run_s), "run_s": run_s,
                       "map_reduce_s": t.get("map_reduce_s"), "final_s": (t.get("final_s") or {}).get(v),
-                      "words": len(text.split()), "truncated": truncated, "warnings": r.get("warnings", []), **meta}
+                      "words": len(text.split()), "truncated": truncated,
+                      # skracanie (summarize.SHORTEN_*): ile słów miał pierwszy finał i ile wywołań skracających
+                      "draft_words": (t.get("draft_words") or {}).get(v),
+                      "shorten_passes": (t.get("shorten_passes") or {}).get(v, 0), "warnings": r.get("warnings", []), **meta}
     return out
 
 
