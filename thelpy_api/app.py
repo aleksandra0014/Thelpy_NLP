@@ -189,6 +189,12 @@ def delete_session(strategy: str, session_id: str, request: Request):
     return service.remove_session(strategy, session_id, res(request))
 
 
+@app.delete("/sessions/{session_id}", tags=["collections"])
+def purge_session(session_id: str, request: Request):
+    """Usuwa sesję trwale: ze wszystkich kolekcji i z plików serwera."""
+    return service.purge_session(session_id, res(request))
+
+
 # --- ingest (scripts/ingest.py) -------------------------------------------------
 @app.post("/ingest", tags=["ingest"])
 def ingest(body: schemas.IngestRequest, request: Request):

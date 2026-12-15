@@ -240,6 +240,25 @@ def remove_session(strategy: str, session_id: str, res: Resources) -> dict:
     return {"collection": name, "session_id": session_id, "deleted": True}
 
 
+def remove_context_cache(session_id: str) -> None:
+    """Usuwa streszczenie i konteksty fragmentów sesji (data/context_cache)."""
+    pattern = re.escape(session_id) + r"_(summary|turns\d+(_ov\d+)?|fixed\d+(_ov\d+)?)_.*\.json"
+    for path in (config.PROJECT_ROOT / "data" / "context_cache").glob("*.json"):
+        if re.fullmatch(pattern, path.name):
+            path.unlink()
+
+
+def purge_session(session_id: str, res: Resources) -> dict:
+    """Usuwa sesję ze wszystkich kolekcji oraz jej plik z data/uploads."""
+    names = [c.name for c in res.client.get_collections().collections]
+    for name in names:
+        delete_session(res.client, name, session_id)
+    file_name = re.sub(r"[^\w.-]", "_", session_id) + ".json"
+    (UPLOAD_DIR / file_name).unlink(missing_ok=True)
+    remove_context_cache(session_id)
+    return {"session_id": session_id, "collections": names, "deleted": True}
+
+
 # --- ingest (scripts/ingest.py) -------------------------------------------------
 def ingest(req: schemas.IngestRequest, res: Resources) -> dict:
     strategies = [strategy_name(s) for s in req.strategies]
